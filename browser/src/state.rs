@@ -1,0 +1,210 @@
+//! State shared inside one process: the rules and the sites they are off for.
+
+use cef::*;
+use std::{
+    collections::{BTreeSet, HashMap},
+    fs,
+    path::{Path, PathBuf},
+    sync::{
+        LazyLock, Mutex, RwLock,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+use potoo_shields::{Shields, Store};
+
+/// Name of the .desktop file, without its ending.
+pub const APP_ID: &str = "potoo-browser";
+
+pub static ENGINE: RwLock<Option<Shields>> = RwLock::new(None);
+pub static BLOCKED: AtomicU64 = AtomicU64::new(0);
+/// Blocked requests per visited site since it was last loaded.
+static BLOCKED_ON: LazyLock<Mutex<HashMap<String, u64>>> = LazyLock::new(Default::default);
+static OFF_SITES: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+/// Whether to use Potoo's own interface instead of Chromium's. Inherited by all child processes.
+pub fn new_look() -> bool {
+    std::env::var_os("POTOO_NEW").is_some()
+}
+
+fn data_home() -> PathBuf {
+    std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| {
+        PathBuf::from(std::env::var_os("HOME").expect("HOME is set")).join(".local/share")
+    })
+}
+
+/// The data folder and the one from when the browser was still called Violet.
+fn data_dirs() -> (PathBuf, PathBuf) {
+    // The new interface keeps its own profile while both exist.
+    let suffix = if new_look() { "-neu" } else { "" };
+    let named = |name| data_home().join(format!("{name}-browser{suffix}"));
+    (named("potoo"), named("violet"))
+}
+
+pub fn data_dir() -> PathBuf {
+    let (current, old) = data_dirs();
+    // Only while a running Violet keeps `adopt_old_data` from moving it.
+    if !current.exists() && old.exists() { old } else { current }
+}
+
+/// Takes over the data folder from before the renaming. While a browser still uses it, it stays in
+/// place: this launch then ends up as a tab in that browser.
+pub fn adopt_old_data() {
+    let (current, old) = data_dirs();
+    if current.exists() || !old.exists() || in_use(&old.join("profile")) {
+        return;
+    }
+    if let Err(error) = fs::rename(&old, &current) {
+        eprintln!("potoo: cannot take over {}: {error}", old.display());
+    }
+}
+
+/// Chromium marks a profile in use with a link named "SingletonLock" to "<computer>-<process>".
+fn in_use(profile: &Path) -> bool {
+    fs::read_link(profile.join("SingletonLock")).is_ok_and(|lock| {
+        let lock = lock.to_string_lossy();
+        lock.rsplit('-').next().is_some_and(|pid| Path::new("/proc").join(pid).exists())
+    })
+}
+
+pub fn store() -> Store {
+    Store::new(data_dir().join("shields"))
+}
+
+pub fn locale() -> &'static str {
+    match std::env::var("LANG") {
+        Ok(lang) if lang.starts_with("de") => "de",
+        _ => "en-US",
+    }
+}
+
+pub fn switch(command_line: &CommandLine, name: &str) -> String {
+    CefString::from(&command_line.switch_value(Some(&CefString::from(name)))).to_string()
+}
+
+/// Loads the compiled rules from disk. Returns whether that worked.
+pub fn load_engine() -> bool {
+    let loaded = store().load();
+    let ok = loaded.is_some();
+    if ok {
+        *ENGINE.write().unwrap() = loaded;
+    }
+    ok
+}
+
+/// Downloads fresh lists. Page processes pick them up after a restart.
+pub fn update_engine() -> bool {
+    match store().update() {
+        Ok(shields) => {
+            *ENGINE.write().unwrap() = Some(shields);
+            true
+        }
+        Err(error) => {
+            eprintln!("potoo: updating the filter rules failed: {error}");
+            false
+        }
+    }
+}
+
+pub fn count_blocked(top: &str) {
+    BLOCKED.fetch_add(1, Ordering::Relaxed);
+    if let Some(site) = site_of(top) {
+        *BLOCKED_ON.lock().unwrap().entry(site).or_default() += 1;
+    }
+}
+
+/// Blocked before this start.
+static EARLIER: LazyLock<u64> =
+    LazyLock::new(|| fs::read_to_string(total_path()).ok().and_then(|text| text.parse().ok()).unwrap_or(0));
+
+fn total_path() -> PathBuf {
+    data_dir().join("blocked-total")
+}
+
+pub fn total_blocked() -> u64 {
+    *EARLIER + BLOCKED.load(Ordering::Relaxed)
+}
+
+/// Blocked since the first time Potoo was open on `day`, which the interface names in local time.
+pub fn blocked_today(day: &str) -> u64 {
+    let path = data_dir().join("blocked-day");
+    let total = total_blocked();
+    let saved = fs::read_to_string(&path).unwrap_or_default();
+    if let Some((before, start)) = saved.split_once(' ')
+        && before == day
+        && let Ok(start) = start.trim().parse::<u64>()
+    {
+        return total.saturating_sub(start);
+    }
+    if let Err(error) = fs::write(&path, format!("{day} {total}")) {
+        eprintln!("potoo: cannot save the number of today's blocked requests: {error}");
+    }
+    0
+}
+
+pub fn save_total() {
+    if let Err(error) = fs::write(total_path(), total_blocked().to_string()) {
+        eprintln!("potoo: cannot save the number of blocked requests: {error}");
+    }
+}
+
+pub fn reset_blocked(top: &str) {
+    if let Some(site) = site_of(top) {
+        BLOCKED_ON.lock().unwrap().remove(&site);
+    }
+}
+
+pub fn blocked_on(site: &str) -> u64 {
+    BLOCKED_ON.lock().unwrap().get(site).copied().unwrap_or(0)
+}
+
+// --- Sites with shields off ---
+
+/// The part of a URL that shields are switched by: its host without "www.".
+pub fn site_of(url: &str) -> Option<String> {
+    if !url.starts_with("http") {
+        return None;
+    }
+    let (_, host, _) = potoo_shields::cname::split_host(url)?;
+    Some(host.strip_prefix("www.").unwrap_or(host).to_ascii_lowercase())
+}
+
+pub fn is_off(url: &str) -> bool {
+    site_of(url).is_some_and(|site| OFF_SITES.lock().unwrap().contains(&site))
+}
+
+/// Comma-separated, as passed to page processes.
+pub fn off_sites() -> String {
+    OFF_SITES.lock().unwrap().iter().map(String::as_str).collect::<Vec<_>>().join(",")
+}
+
+pub fn off_sites_list() -> Vec<String> {
+    OFF_SITES.lock().unwrap().iter().cloned().collect()
+}
+
+pub fn set_off_sites(list: &str) {
+    *OFF_SITES.lock().unwrap() =
+        list.split([',', '\n']).filter(|site| !site.is_empty()).map(str::to_owned).collect();
+}
+
+fn off_sites_path() -> PathBuf {
+    data_dir().join("shields-off.txt")
+}
+
+pub fn load_off_sites() {
+    if let Ok(text) = fs::read_to_string(off_sites_path()) {
+        set_off_sites(&text);
+    }
+}
+
+pub fn toggle_site(site: &str) {
+    let text = {
+        let mut sites = OFF_SITES.lock().unwrap();
+        if !sites.remove(site) {
+            sites.insert(site.to_owned());
+        }
+        sites.iter().map(|site| format!("{site}\n")).collect::<String>()
+    };
+    if let Err(error) = fs::write(off_sites_path(), text) {
+        eprintln!("potoo: cannot save the site settings: {error}");
+    }
+}

@@ -1,0 +1,13 @@
+[workspace]
+resolver = "3"
+members = ["shields", "browser"]
+default-members = ["shields"]
+exclude = ["vendor"]
+
+[workspace.package]
+edition = "2024"
+version = "0.3.0"
+license = "GPL-3.0-or-later"
+
+[profile.release]
+strip = "debuginfo"

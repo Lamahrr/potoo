@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Potoo</title>
+<link rel="stylesheet" href="shell.css">
+
+<div id="logo"></div>
+<header>
+    <div class="tools">
+        <button id="back" aria-label="Zurück"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+        <button id="forward" aria-label="Vorwärts"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+        <button id="reload" aria-label="Neu laden"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2v3h-3"/></svg></button>
+        <button id="mark" aria-label="Lesezeichen" title="Lesezeichen setzen (Strg+D)"><svg viewBox="0 0 16 16"><path d="M4.5 2.5h7v11L8 10.8l-3.5 2.7z"/></svg></button>
+    </div>
+    <button id="place" title="Suchen oder Adresse eingeben (Strg+L)"></button>
+    <form id="find" hidden>
+        <input id="needle" placeholder="Auf der Seite suchen" aria-label="Auf der Seite suchen" autocomplete="off" spellcheck="false">
+        <output id="matches"></output>
+        <button type="button" id="previous" aria-label="Vorheriger Treffer" title="Vorheriger Treffer (Umschalt+Enter)"><svg viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></svg></button>
+        <button type="button" id="next" aria-label="Nächster Treffer" title="Nächster Treffer (Enter)"><svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></button>
+        <button type="button" id="endFind" aria-label="Suche beenden" title="Suche beenden (Esc)"><svg viewBox="0 0 16 16"><path d="m5 5 6 6m0-6-6 6"/></svg></button>
+    </form>
+    <div id="ask" role="alertdialog" aria-labelledby="wish" hidden>
+        <p id="wish"><b><bdi></bdi></b><span></span></p>
+        <button data-answer="deny">Ablehnen</button>
+        <button data-answer="allow">Erlauben</button>
+        <button data-answer="later" aria-label="Jetzt nicht" title="Jetzt nicht"><svg viewBox="0 0 16 16"><path d="m5 5 6 6m0-6-6 6"/></svg></button>
+    </div>
+    <div class="tools end">
+        <button id="minimize" aria-label="Minimieren"><svg viewBox="0 0 16 16"><path d="M4 8h8"/></svg></button>
+        <button id="maximize" aria-label="Maximieren"><svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="2"/></svg></button>
+        <button id="close" aria-label="Schließen"><svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg></button>
+    </div>
+</header>
+
+<aside id="sidebar">
+    <div id="tabs" role="tablist" aria-label="Tabs"></div>
+    <button id="new" class="row"><i><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></i><span>Neuer Tab</span></button>
+    <div id="leave" hidden>
+        <p></p>
+        <button id="stay">Weiterladen</button><button id="leaveAnyway">Trotzdem beenden</button>
+    </div>
+    <div id="files" aria-label="Downloads"></div>
+    <button id="loads" class="row" title="Download-Ordner öffnen" hidden><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5"/><circle id="ring" cx="12" cy="12" r="10.5" pathLength="100"/><path d="M12 7v9m-3.5-3.5L12 16l3.5-3.5"/></svg></i><span></span></button>
+    <button id="shelf" class="row" title="Lesezeichen (Strg+Umschalt+O) und Verlauf (Strg+H)"><i><svg viewBox="0 0 16 16"><path d="M3 2.5v11m3.5-11v11m3-10.6 3 10.4"/></svg></i><span>Bibliothek</span></button>
+    <button id="settings" class="row" title="Einstellungen (Strg+Komma)"><i><svg viewBox="0 0 16 16"><path d="M2.5 5h6m4 0h1m-11 6h1m4 0h6"/><circle cx="10.5" cy="5" r="2"/><circle cx="5.5" cy="11" r="2"/></svg></i><span>Einstellungen</span></button>
+    <button id="shield" class="row" role="switch"><i><svg viewBox="0 0 16 16"><path d="M8 2 13 4v4c0 3-2 5-5 6-3-1-5-3-5-6V4z"/></svg></i><span></span></button>
+</aside>
+<div id="tabMenu" role="menu" hidden>
+    <button role="menuitem" data-command="pin"></button>
+    <button role="menuitem" data-command="mute"></button>
+    <button role="menuitem" data-command="reload">Neu laden</button>
+    <button role="menuitem" data-command="duplicate">Duplizieren</button>
+    <button role="menuitem" data-command="copy">Adresse kopieren</button>
+    <hr>
+    <button role="menuitem" data-command="closeOthers">Andere schließen</button>
+    <button role="menuitem" data-command="close">Schließen</button>
+</div>
+
+<section id="dark" aria-label="Kein Internet" hidden>
+    <svg class="woods" viewBox="0 0 1600 400" preserveAspectRatio="xMidYMax slice"></svg>
+    <div id="swarm"></div>
+    <div id="night"></div><div id="torch"></div>
+    <div id="watcher"></div>
+    <div id="darkBox"><b id="darkWords" role="status"></b><span>Fang Falter, bis das Netz wieder da ist. Die Seite lädt dann von selbst.</span><button id="retry" class="do"></button><output id="score"></output></div>
+</section>
+<main id="palette" hidden>
+    <div id="sky" aria-hidden="true">
+        <svg class="stars" viewBox="0 0 1600 500" preserveAspectRatio="xMidYMin slice"><circle cx="725" cy="237" r="1.7" opacity="0.54"/><circle cx="1361" cy="84" r="1.7" opacity="0.66"/><circle cx="1263" cy="44" r="1.2" opacity="0.34"/><circle cx="861" cy="375" r="0.8" opacity="0.64"/><circle cx="636" cy="193" r="1" opacity="0.66"/><circle cx="1324" cy="31" r="0.8" opacity="0.37"/><circle cx="392" cy="17" r="1.7" opacity="0.46"/><circle cx="944" cy="86" r="1" opacity="0.67"/><circle cx="800" cy="280" r="1.7" opacity="0.68"/><circle cx="653" cy="234" r="0.8" opacity="0.71"/><circle cx="508" cy="100" r="1.2" opacity="0.27"/><circle cx="900" cy="50" r="0.8" opacity="0.80"/><circle cx="621" cy="403" r="0.8" opacity="0.39"/><circle cx="1475" cy="27" r="1.7" opacity="0.89"/><circle cx="638" cy="35" r="1" opacity="0.76"/><circle cx="436" cy="41" r="1.2" opacity="0.26"/><circle cx="658" cy="388" r="1" opacity="0.41"/><circle cx="170" cy="30" r="1.7" opacity="0.37"/><circle cx="894" cy="191" r="1" opacity="0.89"/><circle cx="1226" cy="179" r="1.7" opacity="0.33"/><circle cx="675" cy="93" r="1.2" opacity="0.81"/><circle cx="1550" cy="251" r="0.8" opacity="0.39"/><circle cx="633" cy="360" r="0.8" opacity="0.28"/><circle cx="241" cy="188" r="0.8" opacity="0.75"/><circle cx="530" cy="128" r="0.8" opacity="0.30"/><circle cx="340" cy="269" r="0.8" opacity="0.64"/><circle cx="597" cy="193" r="1.7" opacity="0.79"/><circle cx="224" cy="165" r="1" opacity="0.45"/><circle cx="371" cy="258" r="1" opacity="0.35"/><circle cx="1004" cy="235" r="1.7" opacity="0.82"/><circle cx="964" cy="180" r="0.8" opacity="0.32"/><circle cx="820" cy="111" r="1.7" opacity="0.42"/><circle cx="1311" cy="253" r="1.2" opacity="0.59"/><circle cx="1478" cy="411" r="1" opacity="0.40"/><circle cx="894" cy="359" r="0.8" opacity="0.43"/><circle cx="1459" cy="90" r="0.8" opacity="0.29"/><circle cx="660" cy="108" r="0.8" opacity="0.36"/><circle cx="593" cy="242" r="1" opacity="0.31"/><circle cx="229" cy="192" r="1.2" opacity="0.68"/><circle cx="1102" cy="248" r="1" opacity="0.63"/><circle cx="1469" cy="202" r="1.2" opacity="0.71"/><circle cx="1531" cy="14" r="0.8" opacity="0.56"/><circle cx="1164" cy="137" r="0.8" opacity="0.30"/><circle cx="873" cy="311" r="1" opacity="0.77"/><circle cx="1456" cy="151" r="1.7" opacity="0.84"/><circle cx="1386" cy="178" r="0.8" opacity="0.81"/><circle cx="915" cy="264" r="1.7" opacity="0.50"/><circle cx="30" cy="35" r="0.8" opacity="0.67"/><circle cx="1579" cy="370" r="1.2" opacity="0.50"/><circle cx="1171" cy="246" r="1.7" opacity="0.55"/><circle cx="865" cy="220" r="0.8" opacity="0.45"/><circle cx="149" cy="14" r="0.8" opacity="0.57"/><circle cx="981" cy="387" r="1.2" opacity="0.83"/><circle cx="591" cy="64" r="1" opacity="0.59"/><circle cx="1201" cy="147" r="1.7" opacity="0.57"/><circle cx="392" cy="173" r="1.2" opacity="0.38"/><circle cx="691" cy="339" r="1" opacity="0.82"/><circle cx="617" cy="247" r="1.2" opacity="0.39"/><circle cx="223" cy="151" r="0.8" opacity="0.71"/><circle cx="1511" cy="120" r="1" opacity="0.32"/><circle cx="755" cy="389" r="1.7" opacity="0.50"/><circle cx="832" cy="284" r="1.7" opacity="0.46"/><circle cx="1319" cy="120" r="0.8" opacity="0.69"/><circle cx="454" cy="152" r="0.8" opacity="0.67"/><circle cx="650" cy="84" r="1.2" opacity="0.40"/><circle cx="233" cy="24" r="0.8" opacity="0.54"/><circle cx="1005" cy="277" r="1.2" opacity="0.87"/><circle cx="1091" cy="88" r="1.7" opacity="0.42"/><circle cx="1138" cy="318" r="0.8" opacity="0.37"/><circle cx="440" cy="148" r="1" opacity="0.51"/><circle cx="1261" cy="381" r="0.8" opacity="0.52"/><circle cx="1420" cy="166" r="1.7" opacity="0.54"/><circle cx="998" cy="383" r="1.7" opacity="0.61"/><circle cx="1041" cy="214" r="1.2" opacity="0.55"/><circle cx="1039" cy="90" r="0.8" opacity="0.39"/><circle cx="1432" cy="412" r="1.2" opacity="0.60"/><circle cx="1259" cy="138" r="0.8" opacity="0.48"/><circle cx="141" cy="188" r="1.7" opacity="0.75"/><circle cx="780" cy="17" r="0.8" opacity="0.53"/><circle cx="65" cy="226" r="1" opacity="0.56"/><circle cx="1590" cy="379" r="1.7" opacity="0.86"/><circle cx="788" cy="399" r="0.8" opacity="0.74"/><circle cx="704" cy="237" r="1" opacity="0.59"/><circle cx="1343" cy="237" r="1.2" opacity="0.69"/><circle cx="1519" cy="366" r="1" opacity="0.45"/><circle cx="233" cy="231" r="1.2" opacity="0.62"/><circle cx="328" cy="227" r="0.8" opacity="0.64"/><circle cx="54" cy="407" r="1.7" opacity="0.60"/><circle cx="1573" cy="56" r="0.8" opacity="0.70"/><circle cx="114" cy="229" r="1.7" opacity="0.85"/></svg>
+        <i id="orb"></i>
+        <svg class="woods" viewBox="0 0 1600 400" preserveAspectRatio="xMidYMax slice"><path d="M0 400V183L20 180L26 155L25 156L31 124L38 156L36 155L43 179L72 177L118 178L142 182L148 158L146 159L153 128L159 159L158 158L163 183L172 187L179 159L177 161L185 125L192 161L190 159L197 189L235 200L240 179L238 180L244 153L250 180L248 179L253 202L262 207L268 179L267 181L274 145L281 181L280 179L286 211L302 217L308 192L307 194L313 161L320 194L319 192L325 220L361 228L386 234L393 207L391 208L398 173L406 208L404 207L411 236L443 240L450 213L448 215L455 180L462 215L460 213L467 240L498 240L505 215L503 216L510 183L517 216L515 215L521 240L555 238L561 216L559 218L565 190L571 218L569 216L575 237L589 236L596 209L594 211L601 177L608 211L606 209L613 235L637 234L665 233L670 212L669 213L674 186L680 213L678 212L684 233L720 234L746 235L758 236L766 206L764 208L772 169L780 208L778 206L785 237L799 239L804 215L803 217L809 186L816 217L814 215L820 240L852 241L878 243L883 221L881 223L887 195L893 223L891 221L897 243L934 242L947 240L952 217L951 218L957 188L963 218L962 217L968 239L998 233L1005 205L1003 207L1010 171L1018 207L1016 205L1023 231L1046 222L1054 191L1052 193L1060 152L1069 193L1067 191L1074 219L1117 208L1138 199L1145 171L1143 173L1151 136L1158 173L1157 171L1164 196L1201 188L1225 183L1230 163L1229 164L1234 138L1240 164L1238 163L1243 182L1258 180L1264 157L1262 159L1268 130L1274 159L1273 157L1278 179L1308 179L1313 158L1311 160L1317 133L1322 160L1321 158L1326 179L1356 182L1361 162L1360 163L1365 137L1370 163L1369 162L1374 183L1395 186L1400 163L1399 164L1405 134L1411 164L1410 163L1415 187L1430 191L1436 164L1434 166L1441 131L1449 166L1447 164L1453 192L1464 195L1470 171L1469 172L1475 141L1481 172L1480 171L1486 196L1502 199L1510 168L1508 170L1516 131L1524 170L1522 168L1529 200L1553 202L1560 173L1559 175L1566 138L1574 175L1572 173L1579 202L1595 203L1602 173L1600 175L1608 137L1616 175L1614 173L1621 203V400Z"/><path d="M0 400V251L58 254L86 259L97 218L94 221L105 168L116 221L113 218L123 263L162 270L178 277L189 233L186 236L198 179L210 236L207 233L218 281L250 288L263 293L273 253L270 255L281 203L291 255L289 253L299 296L323 300L331 266L329 269L338 226L347 269L345 266L353 301L366 302L377 257L374 260L387 201L399 260L396 257L407 302L423 301L434 254L431 257L444 196L456 257L453 254L465 300L526 297L533 296L544 247L541 250L554 187L567 250L564 247L576 295L596 294L605 257L603 259L613 210L623 259L620 257L630 294L645 295L654 255L652 258L662 206L673 258L670 255L680 296L710 298L718 266L715 268L724 226L733 268L730 266L738 298L764 300L772 268L770 270L779 229L787 270L785 268L793 300L806 300L815 262L813 264L823 215L833 264L831 262L840 300L884 297L918 291L926 256L924 259L933 214L943 259L940 256L949 289L967 282L977 242L974 245L985 192L996 245L993 242L1003 279L1023 270L1035 224L1032 227L1044 167L1056 227L1053 224L1065 266L1076 261L1086 218L1083 221L1095 166L1106 221L1103 218L1113 258L1138 252L1149 204L1146 207L1159 144L1172 207L1169 204L1181 251L1221 250L1261 251L1299 256L1309 215L1306 217L1317 164L1328 217L1326 215L1336 258L1362 263L1370 227L1368 230L1377 184L1387 230L1384 227L1393 264L1416 268L1425 228L1423 231L1433 179L1444 231L1441 228L1451 269L1473 271L1485 223L1482 226L1495 164L1508 226L1504 223L1516 272L1566 272L1593 272L1623 271L1633 234L1630 236L1640 187L1650 236L1648 234L1657 272V400Z"/><path d="M0 400V339L17 336L30 285L26 288L40 222L53 288L50 285L63 335L129 330L182 327L230 327L280 328L291 331L307 269L302 273L319 192L336 273L332 269L347 334L400 343L416 277L411 281L429 195L447 281L442 277L459 346L508 351L528 353L539 310L536 313L548 256L559 313L556 310L567 354L627 355L638 310L635 313L647 256L659 313L656 310L667 355L699 354L712 302L708 305L722 239L736 305L732 302L745 353L812 353L856 355L871 294L867 298L883 220L899 298L895 294L910 356L966 359L978 310L975 314L988 251L1001 314L997 310L1009 359L1029 359L1042 305L1038 309L1053 239L1067 309L1064 305L1077 359L1101 356L1117 292L1112 297L1129 215L1146 297L1142 292L1157 353L1208 348L1281 339L1307 334L1319 287L1316 290L1328 230L1341 290L1337 287L1349 332L1408 329L1422 271L1418 275L1433 200L1449 275L1445 271L1459 329L1506 331L1553 334L1565 287L1562 290L1574 228L1587 290L1584 287L1596 335L1613 337L1625 290L1622 293L1634 233L1647 293L1643 290L1655 337V400Z"/></svg>
+        <b class="moth"></b><b class="moth"></b><b class="moth"></b>
+    </div>
+    <p id="today"><time id="clock"></time> <span id="date"></span></p>
+    <div id="branch"><button id="perch" tabindex="-1" aria-label="Potoo"></button><p id="says" role="status"></p></div>
+    <div id="box">
+        <input id="query" placeholder="Suchen oder Adresse eingeben" aria-label="Suchen oder Adresse eingeben" autocomplete="off" spellcheck="false">
+        <div id="results" role="listbox"></div>
+    </div>
+    <nav id="eggs" aria-label="Meistbesucht"></nav>
+    <p id="secret" hidden><b>Getarnt unterwegs</b>Potoo merkt sich hier nichts: kein Verlauf, und die Cookies sind weg, sobald du den letzten privaten Tab schließt. Websites und dein Netzwerk sehen dich trotzdem.</p>
+    <p id="motto" lang="en">Blends in. Blocks ads.</p>
+</main>
+
+<section id="library" aria-label="Bibliothek" hidden>
+    <div id="top">
+        <div id="views" role="tablist">
+            <button role="tab" data-view="bookmarks">Lesezeichen</button>
+            <button role="tab" data-view="history">Verlauf</button>
+            <button role="tab" data-view="extensions">Erweiterungen</button>
+            <button role="tab" data-view="settings">Einstellungen</button>
+        </div>
+        <input id="filter" placeholder="Durchsuchen" aria-label="Durchsuchen" autocomplete="off" spellcheck="false">
+        <button id="closeLibrary" aria-label="Schließen" title="Schließen (Esc)"><svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg></button>
+    </div>
+    <div id="pages"></div>
+    <footer><span id="note" role="status"></span><button id="importBrave">Aus Brave übernehmen</button><button id="store">Erweiterungen suchen</button><button id="clearHistory">Verlauf löschen</button></footer>
+</section>
+<script src="bird.js"></script>
+<script src="antics.js"></script>
+<script src="shell.js"></script>
+</html>

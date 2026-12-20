@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Potoo",
+  "version": "1.0",
+  "description": "Startseite und Werbeblocker-Knopf für Potoo",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu4NWO7E+6kiq03RQjg3FQJrUEjsE+gnQXWmmlJugiRJd+mpUAe3KMv1DN7HY7SsWBKd1bEkI1tPBRiTX9ckzxubbHWVHyLFMFgOF7GEKnhjCnnr7on1nwfkpzO+NOWySXGIORNQoHqAP9fZkD9Fu/dayzdF6nn56/OQLtGywtE1a8o5lLbTphOS2Cxfo2/YWpqRJn8CtR9kW1ovqe5UhaJoF9CxWR8qcHdmgwHqRe38QoK21mkAPF4un4oZdddvQ+09fIDtF3awU+T0x/vWk/sc4pnNuUWJmLV/hv76RSKdfr0Pk+2aJAAz+yzQVpjmiYEa1YHeMTvQtF9K7wi2boQIDAQAB",
+  "permissions": ["topSites", "activeTab", "nativeMessaging"],
+  "chrome_url_overrides": { "newtab": "newtab.html" },
+  "action": { "default_popup": "popup.html", "default_title": "Werbeblocker", "default_icon": { "16": "icon16.png", "32": "icon32.png", "128": "icon128.png" } },
+  "icons": { "16": "icon16.png", "32": "icon32.png", "128": "icon128.png" }
+}

@@ -1,0 +1,1912 @@
+//! Potoo's own window: tabs on the left, the page as a card, one floating search box.
+//!
+//! One web view (`shell/`) draws the whole window. The pages are separate views on top of it.
+//! Everything here runs on the UI thread. CEF may call back into this module while it handles a
+//! call, so `SHELL` must never be locked during calls that change views.
+
+use crate::{app, bookmarks, downloads, extensions, history, network, permissions, printing, settings, state, updates};
+use cef::*;
+use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+pub const SCHEME: &str = "potoo";
+pub const ORIGIN: &str = "potoo://shell/";
+/// The opened sidebar: the same page in a view of its own, above the tabs.
+pub const MENU: &str = "potoo://shell/menu";
+/// Name of the messages from the interface.
+pub const MESSAGE: &str = "potoo-shell";
+
+// Sizes shared with shell.css.
+const SIDEBAR: i32 = 56;
+const MENU_WIDTH: i32 = 248;
+const HEADER: i32 = 40;
+const GAP: i32 = 8;
+const CORNER: i32 = 12;
+
+const SNAPSHOT_ID: i32 = 7701;
+
+#[derive(Clone)]
+struct Tab {
+    id: i32,
+    view: BrowserView,
+    browser: Option<Browser>,
+    url: String,
+    title: String,
+    icon: String,
+    loading: bool,
+    back: bool,
+    forward: bool,
+    /// The tab whose page opened this one, to return to it.
+    opener: Option<i32>,
+    /// What of the user it records right now, in words.
+    live: &'static str,
+    pinned: bool,
+    muted: bool,
+    /// Keeps nothing: no history, and its cookies are gone with the last private tab.
+    private: bool,
+    /// From the last run and not looked at yet, so its page is not loaded.
+    asleep: bool,
+    crashed: Option<Instant>,
+    /// Could not load without the internet. The bird keeps the user company instead.
+    offline: bool,
+}
+
+/// How a page gets its tab.
+#[derive(Clone, Copy, Default)]
+struct Place {
+    opener: Option<i32>,
+    /// Stay on the tab that is shown now.
+    back: bool,
+    private: bool,
+}
+
+struct Shell {
+    window: Window,
+    /// Fills the window and holds all views. The window itself would force its own layout on them.
+    root: Panel,
+    /// Holds the tabs, and leaves the edge for the interface behind it.
+    stage: Panel,
+    view: BrowserView,
+    corners: Vec<OverlayController>,
+    menu: BrowserView,
+    menu_place: Option<OverlayController>,
+    menu_open: bool,
+    tabs: Vec<Tab>,
+    active: Option<i32>,
+    next_id: i32,
+    closed: Vec<String>,
+    /// Holds the cookies of the private tabs, in memory only.
+    private: Option<RequestContext>,
+    /// Closed tabs whose downloads are still running, with the number of their browser.
+    leaving: Vec<(i32, BrowserView)>,
+    /// The user wants to quit although downloads are running.
+    leave_anyway: bool,
+    /// The search box is open, so the page is hidden.
+    covered: bool,
+    /// The bird flies off with the search, and the page appears behind it.
+    flying: bool,
+    fullscreen: bool,
+    dark: bool,
+    snapshots: Option<Registration>,
+}
+
+static SHELL: Mutex<Option<Shell>> = Mutex::new(None);
+
+impl Shell {
+    fn page_hidden(&self) -> bool {
+        let offline = self.tabs.iter().any(|tab| Some(tab.id) == self.active && tab.offline);
+        self.covered || self.flying || offline
+    }
+}
+
+/// Reads or changes the state. Do not call anything that changes views inside.
+fn with<T>(f: impl FnOnce(&mut Shell) -> T) -> Option<T> {
+    SHELL.lock().unwrap().as_mut().map(f)
+}
+
+fn text(value: &CefStringUserfree) -> String {
+    CefString::from(value).to_string()
+}
+
+/// Text for a field that CEF reads after the callback. cef-rs drops text of its own there.
+fn handed_over(text: &str) -> CefString {
+    // SAFETY: plain data for which zero means empty; `text` is valid for its whole length.
+    unsafe {
+        let mut raw = std::mem::zeroed();
+        sys::cef_string_utf8_to_utf16(text.as_ptr().cast(), text.len(), &mut raw);
+        CefString::from(raw)
+    }
+}
+
+// --- Start ---
+
+pub fn open(url: Option<String>) {
+    let mut factory = ShellSchemeFactory::new();
+    register_scheme_handler_factory(Some(&SCHEME.into()), Some(&"shell".into()), Some(&mut factory));
+    let mut delegate = ShellWindowDelegate::new(Arc::new(url));
+    window_create_top_level(Some(&mut delegate));
+}
+
+/// Potoo was started again while it is running.
+pub fn open_again(urls: Vec<String>) {
+    for url in &urls {
+        new_tab(url);
+    }
+    if let Some(window) = with(|shell| shell.window.clone()) {
+        if window.is_minimized() != 0 {
+            window.restore();
+        }
+        window.activate();
+        if urls.is_empty() {
+            open_search("", true, false);
+        }
+    }
+}
+
+/// The storage for private tabs, made anew when there are none yet.
+fn private_context() -> Option<RequestContext> {
+    if let Some(Some(context)) = with(|shell| shell.private.clone()) {
+        return Some(context);
+    }
+    // Without a folder, everything stays in memory.
+    let context = request_context_create_context(
+        Some(&RequestContextSettings::default()),
+        Some(&mut app::PotooRequestContextHandler::new()),
+    );
+    with(|shell| shell.private = context.clone());
+    context
+}
+
+fn create_view(id: i32, url: &str, private: bool) -> Option<BrowserView> {
+    let mut context = if private { Some(private_context()?) } else { None };
+    let mut client = ShellClient::new();
+    let mut delegate = ShellViewDelegate::new(id);
+    browser_view_create(
+        Some(&mut client),
+        Some(&url.into()),
+        Some(&BrowserSettings::default()),
+        None,
+        context.as_mut(),
+        Some(&mut delegate),
+    )
+}
+
+wrap_window_delegate! {
+    struct ShellWindowDelegate {
+        url: Arc<Option<String>>,
+    }
+
+    impl ViewDelegate {
+        fn preferred_size(&self, _view: Option<&mut View>) -> Size {
+            Size { width: 1280, height: 820 }
+        }
+
+        fn minimum_size(&self, _view: Option<&mut View>) -> Size {
+            Size { width: 480, height: 320 }
+        }
+    }
+
+    impl PanelDelegate {}
+
+    impl WindowDelegate {
+        fn on_window_created(&self, window: Option<&mut Window>) {
+            let (Some(window), Some(view), Some(menu)) =
+                (window.cloned(), create_view(0, ORIGIN, false), create_view(0, MENU, false))
+            else {
+                return;
+            };
+            window.set_title(Some(&"Potoo".into()));
+            let Some(root) = panel_create(Some(&mut RootDelegate::new(()))) else { return };
+            let Some(stage) = panel_create(Some(&mut RootDelegate::new(()))) else { return };
+            root.add_child_view(Some(&mut View::from(&view)));
+            root.add_child_view(Some(&mut View::from(&stage)));
+            arrange(&stage, false);
+            window.add_child_view(Some(&mut View::from(&root)));
+            *SHELL.lock().unwrap() = Some(Shell {
+                window: window.clone(),
+                root,
+                stage,
+                view,
+                corners: Vec::new(),
+                menu: menu.clone(),
+                menu_place: None,
+                menu_open: false,
+                tabs: Vec::new(),
+                active: None,
+                next_id: 1,
+                closed: Vec::new(),
+                private: None,
+                leaving: Vec::new(),
+                leave_anyway: false,
+                covered: false,
+                flying: false,
+                fullscreen: false,
+                dark: true,
+                snapshots: None,
+            });
+            let place = window.add_overlay_view(Some(&mut View::from(&menu)), DockingMode::CUSTOM, 1);
+            with(|shell| shell.menu_place = place);
+            if settings::on("restore") {
+                restore_tabs(self.url.is_none());
+            }
+            if let Some(url) = &*self.url {
+                new_tab(url);
+            }
+            layout();
+            window.center_window(Some(&Size { width: 1280, height: 820 }));
+            window.show();
+            // Only counts once the window is there.
+            if let Some(mut icon) = image_create() {
+                icon.add_png(1.0, Some(include_bytes!("../../ui/icon128.png")));
+                window.set_window_icon(Some(&mut icon));
+                window.set_window_app_icon(Some(&mut icon));
+            }
+        }
+
+        fn on_window_activation_changed(&self, _window: Option<&mut Window>, active: i32) {
+            if active != 0 && active_tab().is_none() {
+                focus_shell();
+            }
+        }
+
+        fn on_window_destroyed(&self, _window: Option<&mut Window>) {
+            let shell = SHELL.lock().unwrap().take();
+            if let Some(shell) = shell {
+                history::save(&open_tabs(&shell));
+            }
+        }
+
+        fn is_frameless(&self, _window: Option<&mut Window>) -> i32 {
+            1
+        }
+
+        fn can_resize(&self, _window: Option<&mut Window>) -> i32 {
+            1
+        }
+
+        fn can_maximize(&self, _window: Option<&mut Window>) -> i32 {
+            1
+        }
+
+        fn can_minimize(&self, _window: Option<&mut Window>) -> i32 {
+            1
+        }
+
+        fn can_close(&self, _window: Option<&mut Window>) -> i32 {
+            let running = downloads::active(None);
+            if running == 0 || with(|shell| shell.leave_anyway) != Some(false) {
+                return 1;
+            }
+            if with(|shell| shell.fullscreen) == Some(true) {
+                set_fullscreen(Some(false));
+            }
+            open_menu(true);
+            run_in_menu(&format!("shell.confirmLeave({running})"));
+            0
+        }
+
+        // Lets the taskbar find the name and icon in potoo-browser.desktop.
+        fn linux_window_properties(
+            &self,
+            _window: Option<&mut Window>,
+            properties: Option<&mut LinuxWindowProperties>,
+        ) -> i32 {
+            let Some(properties) = properties else { return 0 };
+            properties.wayland_app_id = handed_over(state::APP_ID);
+            properties.wm_class_class = handed_over(state::APP_ID);
+            properties.wm_class_name = handed_over(state::APP_ID);
+            properties.wm_role_name = handed_over("browser");
+            1
+        }
+
+        fn window_runtime_style(&self) -> RuntimeStyle {
+            RuntimeStyle::ALLOY
+        }
+    }
+}
+
+wrap_panel_delegate! {
+    struct RootDelegate {
+        // The macro only accepts view callbacks for types that have a field.
+        _unused: (),
+    }
+
+    impl ViewDelegate {
+        fn on_layout_changed(&self, _view: Option<&mut View>, _new_bounds: Option<&Rect>) {
+            layout();
+        }
+    }
+
+    impl PanelDelegate {}
+}
+
+// CEF creates no button without a delegate; the corners never react to anything.
+wrap_button_delegate! {
+    struct CornerDelegate {
+        _unused: (),
+    }
+
+    impl ViewDelegate {}
+
+    impl ButtonDelegate {}
+}
+
+wrap_browser_view_delegate! {
+    struct ShellViewDelegate {
+        // 0 is the interface itself, -1 a page opened by another page, -2 the developer tools.
+        id: i32,
+    }
+
+    impl ViewDelegate {}
+
+    impl BrowserViewDelegate {
+        fn on_browser_created(&self, _view: Option<&mut BrowserView>, browser: Option<&mut Browser>) {
+            let browser = browser.cloned();
+            with(|shell| {
+                if let Some(tab) = shell.tabs.iter_mut().find(|tab| tab.id == self.id) {
+                    tab.browser = browser;
+                }
+            });
+        }
+
+        fn browser_runtime_style(&self) -> RuntimeStyle {
+            // Nothing else works for the developer tools.
+            if self.id == -2 { RuntimeStyle::CHROME } else { RuntimeStyle::ALLOY }
+        }
+
+        fn delegate_for_popup_browser_view(
+            &self,
+            _browser_view: Option<&mut BrowserView>,
+            _settings: Option<&BrowserSettings>,
+            _client: Option<&mut Client>,
+            is_devtools: ::std::os::raw::c_int,
+        ) -> Option<BrowserViewDelegate> {
+            Some(ShellViewDelegate::new(if is_devtools != 0 { -2 } else { -1 }))
+        }
+
+        // A page that another page opens becomes a tab. The two stay connected, which logins such as
+        // "Sign in with Google" need to hand over their result.
+        fn on_popup_browser_view_created(
+            &self,
+            browser_view: Option<&mut BrowserView>,
+            popup_browser_view: Option<&mut BrowserView>,
+            is_devtools: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            let Some(view) = popup_browser_view.cloned().filter(|_| is_devtools == 0) else { return 0 };
+            let opener = tab_of(browser_view.and_then(|view| view.browser()).as_ref());
+            let url = view.browser().and_then(|browser| browser.main_frame()).map(|frame| text(&frame.url()));
+            let private = with(|shell| shell.tabs.iter().any(|tab| Some(tab.id) == opener && tab.private));
+            add_tab(view, &url.unwrap_or_default(), Place { opener, back: false, private: private == Some(true) }) as _
+        }
+    }
+}
+
+// --- Layout ---
+
+/// Gives the visible tab its place. Must be a rule and not a position: Chromium applies the rules anew
+/// with every little change in the window, and the page would jump there and back.
+fn arrange(stage: &Panel, fullscreen: bool) {
+    let edge = if fullscreen {
+        Insets::default()
+    } else {
+        Insets { top: HEADER, left: SIDEBAR, bottom: GAP, right: GAP }
+    };
+    stage.set_to_box_layout(Some(&BoxLayoutSettings {
+        inside_border_insets: edge,
+        cross_axis_alignment: AxisAlignment::STRETCH,
+        default_flex: 1,
+        ..Default::default()
+    }));
+}
+
+fn layout() {
+    let Some((root, tabs, corners, active, menu, covered, fullscreen)) = with(|shell| {
+        (
+            shell.root.clone(),
+            shell.tabs.iter().map(|tab| (tab.id, tab.view.clone())).collect::<Vec<_>>(),
+            shell.corners.clone(),
+            shell.active,
+            shell.menu_place.clone().map(|place| (place, shell.menu_open)),
+            shell.page_hidden(),
+            shell.fullscreen,
+        )
+    }) else {
+        return;
+    };
+    let size = root.size();
+
+    let card = if fullscreen {
+        Rect { x: 0, y: 0, width: size.width, height: size.height }
+    } else {
+        Rect {
+            x: SIDEBAR,
+            y: HEADER,
+            width: (size.width - SIDEBAR - GAP).max(1),
+            height: (size.height - HEADER - GAP).max(1),
+        }
+    };
+    for (id, view) in tabs {
+        view.set_visible((active == Some(id) && !covered) as i32);
+    }
+    let shown = active.is_some() && !covered && !fullscreen;
+    let (right, bottom) = (card.x + card.width - CORNER, card.y + card.height - CORNER);
+    let places = [(card.x, card.y), (right, card.y), (card.x, bottom), (right, bottom)];
+    let menu_open = menu.as_ref().is_some_and(|(_, open)| *open) && !fullscreen;
+    for (corner, (x, y)) in corners.iter().zip(places) {
+        corner.set_bounds(Some(&Rect { x, y, width: CORNER, height: CORNER }));
+        corner.set_visible((shown && !(menu_open && x < MENU_WIDTH)) as i32);
+    }
+    // Above the page, which must not move or change its size: videos would stutter.
+    if let Some((place, _)) = menu {
+        place.set_bounds(Some(&Rect { x: 0, y: HEADER, width: MENU_WIDTH, height: (size.height - HEADER).max(1) }));
+        place.set_visible(menu_open as i32);
+    }
+}
+
+/// Covers the square corners of the page with the window colour, leaving a rounded card.
+fn apply_theme(dark: bool) {
+    let Some((window, old)) = with(|shell| {
+        shell.dark = dark;
+        (shell.window.clone(), std::mem::take(&mut shell.corners))
+    }) else {
+        return;
+    };
+    for corner in old {
+        corner.destroy();
+    }
+    let color = if dark { [0x0E, 0x0E, 0x10] } else { [0xF3, 0xF3, 0xF5] }; // --bg in shell.css
+    window.set_background_color(u32::from_be_bytes([0xFF, color[0], color[1], color[2]]));
+    let corners = (0..4)
+        .filter_map(|corner| {
+            let button = label_button_create(Some(&mut CornerDelegate::new(())), None)?;
+            button.set_image(ButtonState::NORMAL, corner_image(corner, color).as_mut());
+            button.set_focusable(0);
+            // The default padding would leave no room for the picture.
+            button.set_insets(Some(&Insets::default()));
+            window.add_overlay_view(Some(&mut View::from(&button)), DockingMode::CUSTOM, 0)
+        })
+        .collect();
+    with(|shell| shell.corners = corners);
+    layout();
+}
+
+/// `corner`: 0 top left, 1 top right, 2 bottom left, 3 bottom right.
+fn corner_image(corner: i32, color: [u8; 3]) -> Option<Image> {
+    let image = image_create()?;
+    for scale in [1, 2] {
+        let size = CORNER * scale;
+        let mut pixels = Vec::with_capacity((size * size * 4) as usize);
+        for y in 0..size {
+            for x in 0..size {
+                // Distance from the centre of the circle, which lies towards the page.
+                let dx = if corner % 2 == 0 { size - x } else { x + 1 } as f32 - 0.5;
+                let dy = if corner < 2 { size - y } else { y + 1 } as f32 - 0.5;
+                let cover = (dx.hypot(dy) - size as f32 + 0.5).clamp(0.0, 1.0);
+                pixels.extend([color[0], color[1], color[2], (cover * 255.0) as u8]);
+            }
+        }
+        image.add_bitmap(
+            scale as f32,
+            size,
+            size,
+            ColorType::RGBA_8888,
+            AlphaType::POSTMULTIPLIED,
+            Some(&pixels),
+        );
+    }
+    Some(image)
+}
+
+// --- Tabs ---
+
+/// What to remember for the next start.
+fn open_tabs(shell: &Shell) -> Value {
+    let kept = shell.tabs.iter().filter(|tab| !tab.private && tab.url.starts_with("http"));
+    kept.map(|tab| {
+        let active = shell.active == Some(tab.id);
+        json!({ "url": tab.url, "title": tab.title, "icon": tab.icon, "pinned": tab.pinned, "active": active })
+    })
+    .collect()
+}
+
+/// Brings back the tabs of the last run. Only the one that was shown loads; the others wait until
+/// they are looked at.
+fn restore_tabs(show: bool) {
+    let mut shown = None;
+    for saved in history::last_tabs() {
+        // Until December 2026 only addresses were saved.
+        let Some(url) = saved["url"].as_str().or(saved.as_str()) else { continue };
+        let id = with(|shell| {
+            shell.next_id += 1;
+            shell.next_id
+        })
+        .unwrap_or_default();
+        let Some(view) = create_view(id, url, false) else { continue };
+        let word = |name: &str| saved[name].as_str().unwrap_or_default().to_owned();
+        let tab = Tab {
+            title: word("title"),
+            icon: word("icon"),
+            loading: false,
+            pinned: saved["pinned"] == true,
+            asleep: true,
+            ..fresh_tab(id, view, url)
+        };
+        with(|shell| shell.tabs.push(tab));
+        if shown.is_none() || saved["active"] == true {
+            shown = Some(id);
+        }
+    }
+    if let Some(id) = shown.filter(|_| show) {
+        select(id);
+    }
+}
+
+fn fresh_tab(id: i32, view: BrowserView, url: &str) -> Tab {
+    Tab {
+        id,
+        // Not there yet, unless another page opened this one.
+        browser: view.browser(),
+        view,
+        url: url.to_owned(),
+        title: String::new(),
+        icon: String::new(),
+        loading: true,
+        back: false,
+        forward: false,
+        opener: None,
+        live: "",
+        pinned: false,
+        muted: false,
+        private: false,
+        asleep: false,
+        crashed: None,
+        offline: false,
+    }
+}
+
+pub fn new_tab(url: &str) {
+    place_tab(url, Place::default());
+}
+
+fn place_tab(url: &str, place: Place) {
+    let id = with(|shell| shell.next_id + 1).unwrap_or_default();
+    if let Some(view) = create_view(id, url, place.private) {
+        add_tab(view, url, place);
+    }
+}
+
+/// Opens a link of the page in `browser` in a tab next to it.
+pub fn open_link(browser: &Browser, url: &str, back: bool, private: bool) {
+    let opener = tab_of(Some(browser));
+    let from_private = with(|shell| shell.tabs.iter().any(|tab| Some(tab.id) == opener && tab.private));
+    place_tab(url, Place { opener, back, private: private || from_private == Some(true) });
+}
+
+/// Shows `view` as a new tab: next to its opener, or else at the end.
+fn add_tab(view: BrowserView, url: &str, place: Place) -> bool {
+    let Some((stage, id)) = with(|shell| {
+        shell.next_id += 1;
+        (shell.stage.clone(), shell.next_id)
+    }) else {
+        return false;
+    };
+    let tab = Tab { opener: place.opener, private: place.private, ..fresh_tab(id, view.clone(), url) };
+    let back = with(|shell| {
+        // After the opener and what it has opened before.
+        let own = |other: &Tab| place.opener.is_some() && (Some(other.id) == place.opener || other.opener == place.opener);
+        let next = shell.tabs.iter().rposition(own).map_or(shell.tabs.len(), |index| index + 1);
+        let pinned = shell.tabs.iter().filter(|tab| tab.pinned).count();
+        shell.tabs.insert(next.max(pinned), tab);
+        place.back && shell.active.is_some()
+    });
+    let mut child = View::from(&view);
+    if back == Some(true) {
+        child.set_visible(0);
+    }
+    stage.add_child_view(Some(&mut child));
+    if back == Some(true) {
+        layout();
+        render();
+    } else {
+        select(id);
+    }
+    true
+}
+
+/// Moves a tab to `index`. Pinned tabs stay above the others.
+fn move_tab(id: i32, index: usize) {
+    with(|shell| {
+        let Some(from) = shell.tabs.iter().position(|tab| tab.id == id) else { return };
+        let tab = shell.tabs.remove(from);
+        let pinned = shell.tabs.iter().filter(|tab| tab.pinned).count();
+        let index = if tab.pinned { index.min(pinned) } else { index.clamp(pinned, shell.tabs.len()) };
+        shell.tabs.insert(index, tab);
+    });
+    render();
+    save_session();
+}
+
+/// The entries of the menu of a tab.
+fn tab_command(id: i32, command: &str) -> Option<()> {
+    let tab = with(|shell| shell.tabs.iter().find(|tab| tab.id == id).cloned())??;
+    let change = |f: &dyn Fn(&mut Tab)| {
+        with(|shell| shell.tabs.iter_mut().filter(|tab| tab.id == id).for_each(f));
+    };
+    match command {
+        "pin" => {
+            change(&|tab| tab.pinned = !tab.pinned);
+            let pinned = with(|shell| shell.tabs.iter().filter(|tab| tab.pinned && tab.id != id).count())?;
+            move_tab(id, pinned);
+        }
+        "mute" => {
+            change(&|tab| tab.muted = !tab.muted);
+            tab.browser?.host()?.set_audio_muted(!tab.muted as i32);
+            render();
+        }
+        "duplicate" => place_tab(&tab.url, Place { opener: Some(id), back: false, private: tab.private }),
+        "reload" if tab.asleep => select(id),
+        "reload" => tab.browser?.reload(),
+        "copy" => copy(&tab.url),
+        "closeOthers" => {
+            let others = with(|shell| {
+                let others = shell.tabs.iter().filter(|other| other.id != id && !other.pinned);
+                others.map(|tab| tab.id).collect::<Vec<_>>()
+            })?;
+            select(id);
+            others.into_iter().for_each(close_tab);
+        }
+        _ => {}
+    }
+    Some(())
+}
+
+pub fn print(browser: &Browser) {
+    let id = tab_of(Some(browser));
+    let title = with(|shell| shell.tabs.iter().find(|tab| Some(tab.id) == id).map(|tab| tab.title.clone()));
+    printing::print(browser, &title.flatten().unwrap_or_default());
+}
+
+/// Puts text on the clipboard. Only a page can do that, and only with the focus.
+pub fn copy(text: &str) {
+    focus_shell();
+    run(&format!("shell.copy({})", json!(text)));
+}
+
+/// The process of a page died. Once, the page simply loads again.
+pub fn crashed(browser: &Browser) {
+    let Some(id) = tab_of(Some(browser)) else {
+        if is_shell(Some(browser)) {
+            post_delayed_task(ThreadId::UI, Some(&mut Reload::new(browser.clone())), 300);
+        }
+        return;
+    };
+    let again = with(|shell| {
+        let tab = shell.tabs.iter_mut().find(|tab| tab.id == id)?;
+        let last = tab.crashed.replace(Instant::now());
+        Some(last.is_none_or(|last| last.elapsed() > Duration::from_secs(60)))
+    });
+    if again == Some(Some(true)) {
+        // Chromium is still clearing up.
+        post_delayed_task(ThreadId::UI, Some(&mut Reload::new(browser.clone())), 300);
+    }
+}
+
+/// Closes a tab whose only link led out of the browser.
+pub fn close_if_empty(browser: &Browser) {
+    let empty = browser.main_frame().is_none_or(|frame| ["", "about:blank"].contains(&&*text(&frame.url())));
+    if empty && browser.can_go_back() == 0 && let Some(tab) = tab_of(Some(browser)) {
+        let opened = with(|shell| shell.tabs.iter().any(|other| other.id == tab && other.opener.is_some()));
+        if opened == Some(true) && permissions::describe(browser.identifier()).is_none() {
+            post_task(ThreadId::UI, Some(&mut CloseTab::new(tab)));
+        }
+    }
+}
+
+pub fn is_tab(browser: &Browser) -> bool {
+    tab_of(Some(browser)).is_some()
+}
+
+/// A page asks for something; see permissions.rs. In full screen the question would be invisible.
+pub fn question_arrived(browser: i32) {
+    let shown = active_browser().is_some_and(|active| active.identifier() == browser);
+    if shown && with(|shell| shell.fullscreen) == Some(true) {
+        leave_fullscreen();
+    }
+    render();
+}
+
+fn leave_fullscreen() {
+    if let Some(host) = active_browser().and_then(|browser| browser.host()) {
+        host.exit_fullscreen(1);
+    }
+    set_fullscreen(Some(false));
+}
+
+fn tab_of(browser: Option<&Browser>) -> Option<i32> {
+    let id = browser?.identifier();
+    with(|shell| {
+        let mut tabs = shell.tabs.iter();
+        tabs.find(|tab| tab.browser.as_ref().is_some_and(|browser| browser.identifier() == id)).map(|tab| tab.id)
+    })?
+}
+
+fn select(id: i32) {
+    let view = with(|shell| {
+        let tab = shell.tabs.iter_mut().find(|tab| tab.id == id)?;
+        let wakes = std::mem::take(&mut tab.asleep);
+        tab.loading |= wakes;
+        let view = tab.view.clone();
+        shell.active = Some(id);
+        shell.covered = false;
+        Some((view, wakes.then(|| shell.stage.clone())))
+    });
+    let Some(Some((view, stage))) = view else { return };
+    if let Some(stage) = stage {
+        // Its page starts to load with this.
+        stage.add_child_view(Some(&mut View::from(&view)));
+    }
+    layout();
+    view.request_focus();
+    render();
+}
+
+fn close_tab(id: i32) {
+    let closed = with(|shell| {
+        let index = shell.tabs.iter().position(|tab| tab.id == id)?;
+        let tab = shell.tabs.remove(index);
+        if !tab.private {
+            shell.closed.push(tab.url.clone());
+        } else if !shell.tabs.iter().any(|tab| tab.private) {
+            // Its cookies end with the last tab that uses them.
+            shell.private = None;
+        }
+        let opener = shell.tabs.iter().find(|other| Some(other.id) == tab.opener);
+        let neighbour = opener.or(shell.tabs.get(index)).or(shell.tabs.last()).map(|tab| tab.id);
+        let was_active = shell.active == Some(id);
+        if was_active {
+            shell.active = neighbour;
+        }
+        Some((shell.stage.clone(), tab, was_active.then_some(neighbour)))
+    });
+    let Some(Some((root, tab, next))) = closed else { return };
+    let browser = tab.browser.as_ref().filter(|browser| downloads::active(Some(browser.identifier())) > 0);
+    if let Some(browser) = browser {
+        // Its downloads need the page; keep it, hidden and empty, until they end.
+        with(|shell| shell.leaving.push((browser.identifier(), tab.view.clone())));
+        tab.view.set_visible(0);
+        if let Some(frame) = browser.main_frame() {
+            frame.load_url(Some(&"about:blank".into()));
+        }
+    } else if !tab.asleep {
+        // Dropping the last reference to the view closes the page.
+        root.remove_child_view(Some(&mut View::from(&tab.view)));
+    }
+    drop(tab);
+    match next {
+        Some(Some(next)) => select(next),
+        Some(None) => {
+            layout();
+            render();
+            focus_shell();
+        }
+        None => render(),
+    }
+}
+
+/// Closes tabs that were only opened for the download and never showed a page.
+pub fn download_started(browser: &Browser) {
+    let empty = browser.main_frame().is_none_or(|frame| text(&frame.url()).is_empty());
+    if empty && let Some(tab) = tab_of(Some(browser)) {
+        post_task(ThreadId::UI, Some(&mut CloseTab::new(tab)));
+    }
+    render();
+}
+
+/// Lets go of a closed tab that was only kept for its downloads.
+pub fn download_ended(browser: i32) {
+    if downloads::active(Some(browser)) > 0 {
+        return;
+    }
+    let left = with(|shell| {
+        let index = shell.leaving.iter().position(|(id, _)| *id == browser)?;
+        Some((shell.stage.clone(), shell.leaving.remove(index).1))
+    });
+    if let Some(Some((root, view))) = left {
+        post_task(ThreadId::UI, Some(&mut RemoveView::new(root, view)));
+    }
+}
+
+fn step_tab(step: i32) {
+    let next = with(|shell| {
+        let index = shell.tabs.iter().position(|tab| Some(tab.id) == shell.active)? as i32;
+        let count = shell.tabs.len() as i32;
+        Some(shell.tabs[(index + step).rem_euclid(count) as usize].id)
+    });
+    if let Some(Some(next)) = next {
+        select(next);
+    }
+}
+
+fn active_tab() -> Option<Tab> {
+    with(|shell| shell.tabs.iter().find(|tab| Some(tab.id) == shell.active).cloned())?
+}
+
+fn active_browser() -> Option<Browser> {
+    active_tab()?.browser
+}
+
+/// Updates the tab that shows `browser` and redraws the interface.
+fn change(browser: Option<&mut Browser>, f: impl FnOnce(&mut Tab)) {
+    let Some(id) = browser.map(|browser| browser.identifier()) else { return };
+    let changed = with(|shell| {
+        let tab = shell.tabs.iter_mut().find(|tab| {
+            tab.browser.as_ref().is_some_and(|browser| browser.identifier() == id)
+        })?;
+        f(tab);
+        Some(())
+    });
+    if let Some(Some(())) = changed {
+        render();
+    }
+}
+
+// --- Talking to the interface ---
+
+fn run(code: &str) {
+    run_in(with(|shell| shell.view.clone()), code);
+}
+
+fn run_in_menu(code: &str) {
+    run_in(with(|shell| shell.menu.clone()), code);
+}
+
+fn open_menu(open: bool) {
+    let changed = with(|shell| std::mem::replace(&mut shell.menu_open, open) != open);
+    if changed == Some(true) {
+        layout();
+        run(&format!("shell.menuOpen({open})"));
+    }
+}
+
+/// A click into the opened sidebar leaves the keyboard there, even when it is hidden again. The window
+/// does not notice, so asking for the focus has no effect unless the sidebar has asked for it before.
+fn take_keyboard() {
+    let covered = with(|shell| shell.page_hidden()) == Some(true);
+    let view = active_tab().filter(|_| !covered).map(|tab| tab.view).or_else(|| with(|shell| shell.view.clone()));
+    if let Some(view) = view {
+        view.request_focus();
+    }
+}
+
+fn run_in(view: Option<BrowserView>, code: &str) {
+    let frame = view
+        .and_then(|view| view.browser())
+        .and_then(|browser| browser.main_frame());
+    if let Some(frame) = frame {
+        frame.execute_java_script(Some(&code.into()), None, 0);
+    }
+}
+
+fn focus_shell() {
+    if let Some(view) = with(|shell| shell.view.clone()) {
+        view.request_focus();
+    }
+}
+
+pub fn render() {
+    let Some(data) = with(|shell| {
+        let tabs: Vec<Value> = shell
+            .tabs
+            .iter()
+            .map(|tab| {
+                let site = state::site_of(&tab.url);
+                json!({
+                    "id": tab.id,
+                    "title": tab.title,
+                    "icon": tab.icon,
+                    "loading": tab.loading,
+                    "back": tab.back,
+                    "forward": tab.forward,
+                    "off": state::is_off(&tab.url),
+                    "blocked": site.as_deref().map_or(0, state::blocked_on),
+                    "site": site,
+                    "live": tab.live,
+                    "marked": bookmarks::contains(&tab.url),
+                    "pinned": tab.pinned,
+                    "muted": tab.muted,
+                    "private": tab.private,
+                    "asleep": tab.asleep,
+                    "offline": tab.offline,
+                    "insecure": insecure(&tab.url),
+                    "question": tab.browser.as_ref().and_then(|tab| permissions::describe(tab.identifier())),
+                })
+            })
+            .collect();
+        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": updates::available(), "antics": settings::on("antics") })
+    }) else {
+        return;
+    };
+    let code = format!("globalThis.shell?.render({data})");
+    run(&code);
+    run_in_menu(&code);
+}
+
+fn open_search(text: &str, new_tab: bool, private: bool) {
+    open_menu(false);
+    focus_shell();
+    run(&format!("shell.open({}, {new_tab}, {private})", json!(text)));
+}
+
+/// Whether others in the network could read along. Devices at home rarely offer anything better.
+fn insecure(url: &str) -> bool {
+    let Some(host) = url.strip_prefix("http://").and_then(|rest| rest.split(['/', ':', '?', '#']).next()) else {
+        return false;
+    };
+    let local = match host.parse::<std::net::Ipv4Addr>() {
+        Ok(address) => address.is_private() || address.is_loopback() || address.is_link_local(),
+        Err(_) => host == "localhost" || !host.contains('.') || [".local", ".lan", ".box", ".home.arpa"].iter().any(|end| host.ends_with(end)),
+    };
+    !local
+}
+
+pub fn search_url(words: &str) -> String {
+    let encoded = CefString::from(&uriencode(Some(&words.into()), 1)).to_string();
+    format!("{}{encoded}", settings::search_engine().1)
+}
+
+fn edit_address() {
+    match active_tab() {
+        Some(tab) => open_search(&tab.url, false, tab.private),
+        None => focus_shell(),
+    }
+}
+
+fn suggest(query: &str) -> Value {
+    let query = query.trim();
+    let mut list = Vec::new();
+    let mut open = Vec::new();
+    let address = history::as_address(query);
+    if let Some(url) = &address {
+        list.push(json!({ "title": query, "note": "Öffnen", "url": url }));
+    }
+    if !query.is_empty() {
+        let needle = query.to_lowercase();
+        let others = with(|shell| {
+            let others = shell.tabs.iter().filter(|tab| Some(tab.id) != shell.active);
+            others.cloned().collect::<Vec<_>>()
+        });
+        for tab in others.unwrap_or_default() {
+            let hit = format!("{} {}", tab.title, tab.url).to_lowercase().contains(&needle);
+            if hit && list.len() < 4 {
+                list.push(json!({ "title": tab.title, "note": "Offener Tab", "tab": tab.id }));
+                open.push(tab.url);
+            }
+        }
+    }
+    if !query.is_empty() {
+        for item in bookmarks::find(query).into_iter().take(3) {
+            let url = item["url"].as_str().unwrap_or_default().to_owned();
+            let known = open.iter().chain(&address).any(|known| known.trim_end_matches('/') == url.trim_end_matches('/'));
+            if !known {
+                list.push(json!({ "title": item["title"], "note": "Lesezeichen", "url": url }));
+                open.push(url);
+            }
+        }
+    }
+    for (title, url) in history::search(query, 6) {
+        let known = open.iter().chain(&address).any(|known| known.trim_end_matches('/') == url.trim_end_matches('/'));
+        if !known && list.len() < 7 {
+            let note = state::site_of(&url);
+            list.push(json!({ "title": title, "note": note, "url": url }));
+        }
+    }
+    if !query.is_empty() && !query.contains("://") {
+        let note = format!("Suche mit {}", settings::search_engine().0);
+        let search = json!({ "title": query, "note": note, "url": search_url(query) });
+        // Plain words search first; history is one key press away.
+        let place = if address.is_some() { list.len() } else { 0 };
+        list.insert(place, search);
+    }
+    json!(list)
+}
+
+/// Handles a message from `shell.js`.
+fn act(message: &Value) -> Option<()> {
+    let id = message["id"].as_i64().unwrap_or_default() as i32;
+    let window = with(|shell| shell.window.clone())?;
+    match message["action"].as_str()? {
+        "ready" => {
+            render();
+            match active_tab() {
+                Some(tab) => tab.view.request_focus(),
+                None => focus_shell(),
+            }
+        }
+        "refresh" => render(),
+        "theme" => apply_theme(message["dark"].as_bool()?),
+        "menu" => {
+            let clicked = message["clicked"] == true;
+            if let Some(menu) = with(|shell| shell.menu.clone()).filter(|_| clicked) {
+                // Only so that the window notices that the keyboard is there, see below.
+                menu.request_focus();
+                // Before it is hidden, or the window picks the first button it finds.
+                take_keyboard();
+            }
+            open_menu(message["open"].as_bool()?);
+        }
+        "railLeft" => run_in_menu("shell.railLeft()"),
+        "newTab" => open_search("", true, false),
+        "tab" => tab_command(id, message["command"].as_str()?)?,
+        "moveTab" => move_tab(id, message["index"].as_u64()? as usize),
+        // A right click on the narrow sidebar: the menu needs the room of the wide one.
+        "tabMenu" => {
+            open_menu(true);
+            run_in_menu(&format!("shell.tabMenu({id}, {})", message["y"].as_f64()?));
+        }
+        "start" => {
+            let pages = json!(history::favourites(6));
+            let today = state::blocked_today(message["day"].as_str()?);
+            run(&format!("shell.start({}, {today}, {pages})", state::total_blocked()));
+        }
+        // Counting starts with the first look at a new day.
+        "day" => {
+            state::blocked_today(message["day"].as_str()?);
+        }
+        "flight" => {
+            with(|shell| shell.flying = true);
+        }
+        "settings" => send_settings(),
+        "openSettings" => open_library("settings"),
+        "set" => {
+            settings::set(message["name"].as_str()?, &message["value"]);
+            if let Some(window) = with(|shell| shell.window.clone()).filter(|_| message["name"] == "theme") {
+                // It does not notice by itself any more once a private tab has been closed.
+                window.theme_changed();
+            }
+            send_settings();
+        }
+        "toggleSite" => {
+            app::toggle_site(message["site"].as_str()?);
+            send_settings();
+            render();
+        }
+        "clearSites" => {
+            let context = request_context_get_global_context()?;
+            if let Some(cookies) = context.cookie_manager(None) {
+                cookies.delete_cookies(None, None, None);
+            }
+            // Crashes without a callback, although the documentation allows that.
+            context.clear_http_cache(Some(&mut Done::new()));
+            history::clear_sites();
+        }
+        "updateLists" => in_background(|| {
+            let done = state::update_engine();
+            format!("shell.told('lists', {done})")
+        }),
+        "checkUpdate" => in_background(|| {
+            let done = updates::check(true);
+            format!("shell.told('update', {done})")
+        }),
+        "update" => {
+            if updates::start() {
+                window.close();
+            } else {
+                run("shell.told('start', false)");
+            }
+        }
+        "makeDefault" => in_background(|| {
+            let file = format!("{}.desktop", state::APP_ID);
+            let set = std::process::Command::new("xdg-settings").args(["set", "default-web-browser", &file]).status();
+            format!("shell.told('default', {})", set.is_ok_and(|status| status.success()))
+        }),
+        "openLibrary" => open_library("bookmarks"),
+        "select" => select(id),
+        "closeTab" => close_tab(id),
+        "go" => {
+            let url = message["url"].as_str()?;
+            match active_browser() {
+                Some(browser) if !message["newTab"].as_bool().unwrap_or(false) => {
+                    browser.main_frame()?.load_url(Some(&url.into()));
+                }
+                _ => place_tab(url, Place { private: message["private"] == true, ..Default::default() }),
+            }
+        }
+        "suggest" => {
+            let query = message["query"].as_str()?;
+            run(&format!("shell.suggest({}, {})", json!(query), suggest(query)));
+        }
+        "editAddress" => edit_address(),
+        "snapshot" => snapshot()?,
+        "cover" => {
+            with(|shell| {
+                shell.covered = shell.active.is_some();
+                shell.flying = false;
+            });
+            layout();
+        }
+        "uncover" => {
+            with(|shell| {
+                shell.covered = false;
+                shell.flying = false;
+            });
+            layout();
+            if message["focus"].as_bool().unwrap_or(true) {
+                active_tab()?.view.request_focus();
+            }
+        }
+        "back" => active_browser()?.go_back(),
+        "forward" => active_browser()?.go_forward(),
+        "reload" => active_browser()?.reload(),
+        "shield" => {
+            let tab = active_tab()?;
+            app::toggle_site(&state::site_of(&tab.url)?);
+            tab.browser?.reload_ignore_cache();
+        }
+        "minimize" => window.minimize(),
+        "maximize" if window.is_maximized() != 0 => window.restore(),
+        "maximize" => window.maximize(),
+        "close" => window.close(),
+        "leaveAnyway" => {
+            with(|shell| shell.leave_anyway = true);
+            window.close();
+        }
+        "download" => {
+            downloads::act(message["command"].as_str()?, id as u32);
+            render();
+        }
+        "answer" => {
+            permissions::answer(id, message["answer"].as_str()?);
+            render();
+            if let Some(tab) = active_tab() {
+                tab.view.request_focus();
+            }
+        }
+        "bookmark" => toggle_bookmark()?,
+        "library" => {
+            let query = message["query"].as_str()?;
+            let view = message["view"].as_str()?;
+            let (list, more) = match view {
+                "history" => history::latest(query, 300),
+                "extensions" => (extensions::find(query), false),
+                _ => (bookmarks::find(query), false),
+            };
+            run(&format!("shell.library({}, {}, {}, {more})", json!(view), json!(query), json!(list)));
+        }
+        "forget" => {
+            let url = message["url"].as_str()?;
+            match message["view"].as_str()? {
+                "history" => {
+                    history::remove(url);
+                    save_session();
+                }
+                _ => bookmarks::remove(url),
+            }
+            render();
+        }
+        "clearHistory" => {
+            history::clear();
+            with(|shell| shell.closed.clear());
+            save_session();
+        }
+        "importBrave" => run(&format!("shell.imported({})", json!(bookmarks::import_brave()))),
+        "openFind" => find_in_page(),
+        "find" => {
+            let host = active_browser()?.host()?;
+            let flag = |name: &str| message[name].as_bool().unwrap_or(false) as i32;
+            match message["query"].as_str()? {
+                "" => host.stop_finding(1),
+                query => host.find(Some(&query.into()), flag("forward"), 0, flag("next")),
+            }
+        }
+        "endFind" => {
+            let tab = with(|shell| shell.tabs.iter().find(|tab| tab.id == id).cloned())??;
+            tab.browser?.host()?.stop_finding(0);
+            if message["focus"].as_bool()? {
+                tab.view.request_focus();
+            }
+        }
+        _ => {}
+    }
+    Some(())
+}
+
+/// Does something slow and then runs the code it returns in the interface.
+fn in_background(work: impl FnOnce() -> String + Send + 'static) {
+    std::thread::spawn(move || post_task(ThreadId::UI, Some(&mut RunCode::new(work()))));
+}
+
+fn send_settings() {
+    let mut data = settings::describe();
+    data["update"] = json!(updates::available());
+    data["blocked"] = json!(state::BLOCKED.load(std::sync::atomic::Ordering::Relaxed));
+    data["lists"] = json!(state::store().age().map(|age| age.as_secs()));
+    let (build, patch) = (sys::CHROME_VERSION_BUILD, sys::CHROME_VERSION_PATCH);
+    data["chromium"] = json!(format!("{}.{}.{build}.{patch}", sys::CHROME_VERSION_MAJOR, sys::CHROME_VERSION_MINOR));
+    data["version"] = json!(env!("CARGO_PKG_VERSION").trim_end_matches(".0"));
+    run(&format!("shell.settings({data})"));
+    in_background(|| {
+        let answer = std::process::Command::new("xdg-settings").args(["get", "default-web-browser"]).output();
+        let ours = answer.is_ok_and(|answer| String::from_utf8_lossy(&answer.stdout).trim() == format!("{}.desktop", state::APP_ID));
+        format!("shell.isDefault({ours})")
+    });
+}
+
+fn toggle_bookmark() -> Option<()> {
+    let tab = active_tab()?;
+    bookmarks::toggle(&tab.url, &tab.title);
+    render();
+    Some(())
+}
+
+fn open_library(view: &str) {
+    open_menu(false);
+    if with(|shell| shell.fullscreen) == Some(true) {
+        leave_fullscreen();
+    }
+    focus_shell();
+    run(&format!("shell.openLibrary({})", json!(view)));
+}
+
+fn save_session() {
+    state::save_total();
+    if let Some(tabs) = with(|shell| open_tabs(shell)) {
+        history::save(&tabs);
+    }
+}
+
+/// Opens the search on the page, in the header.
+fn find_in_page() {
+    if active_tab().is_none() {
+        return;
+    }
+    if with(|shell| shell.fullscreen) == Some(true) {
+        leave_fullscreen();
+    }
+    focus_shell();
+    run("shell.find()");
+}
+
+/// Takes a picture of the page to show, blurred, behind the search box.
+fn snapshot() -> Option<()> {
+    let host = active_browser()?.host()?;
+    let registration = host.add_dev_tools_message_observer(Some(&mut SnapshotObserver::new()));
+    with(|shell| shell.snapshots = registration);
+    let mut options = dictionary_value_create()?;
+    options.set_string(Some(&"format".into()), Some(&"jpeg".into()));
+    options.set_int(Some(&"quality".into()), 40);
+    host.execute_dev_tools_method(
+        SNAPSHOT_ID,
+        Some(&"Page.captureScreenshot".into()),
+        Some(&mut options),
+    );
+    Some(())
+}
+
+wrap_dev_tools_message_observer! {
+    struct SnapshotObserver;
+
+    impl DevToolsMessageObserver {
+        fn on_dev_tools_method_result(
+            &self,
+            _browser: Option<&mut Browser>,
+            message_id: ::std::os::raw::c_int,
+            success: ::std::os::raw::c_int,
+            result: Option<&[u8]>,
+        ) {
+            if message_id != SNAPSHOT_ID || success == 0 {
+                return;
+            }
+            let result: Value = serde_json::from_slice(result.unwrap_or_default()).unwrap_or_default();
+            if let Some(data) = result["data"].as_str() {
+                run(&format!("shell.backdrop('data:image/jpeg;base64,{data}')"));
+            }
+        }
+    }
+}
+
+// --- Shortcuts ---
+
+fn shortcut(event: &KeyEvent) -> bool {
+    use sys::cef_event_flags_t as Flag;
+    let held = |flag: Flag| event.modifiers & flag.0 != 0;
+    let (ctrl, shift, alt) = (
+        held(Flag::EVENTFLAG_CONTROL_DOWN),
+        held(Flag::EVENTFLAG_SHIFT_DOWN),
+        held(Flag::EVENTFLAG_ALT_DOWN),
+    );
+    let key = event.windows_key_code;
+    let letter = u8::try_from(key).unwrap_or_default();
+    let zoom = |command: ZoomCommand| {
+        if let Some(host) = active_browser().and_then(|browser| browser.host()) {
+            host.zoom(command);
+        }
+    };
+    match (ctrl, shift, alt, letter) {
+        (true, false, false, b'L') => edit_address(),
+        (true, false, false, b'T' | b'N') => open_search("", true, false),
+        (true, true, false, b'N') => open_search("", true, true),
+        (true, false, false, 0xBC) => open_library("settings"),
+        (true, true, false, 0x2E) => open_library("settings"),
+        (true, false, false, 0x21) => step_tab(-1),
+        (true, false, false, 0x22) => step_tab(1),
+        (true, true, false, b'R') | (true, false, false, 0x74) => {
+            if let Some(browser) = active_browser() {
+                browser.reload_ignore_cache();
+            }
+        }
+        (true, false, false, b'W' | 0x73) => {
+            if let Some(tab) = active_tab() {
+                close_tab(tab.id);
+            }
+        }
+        (true, true, false, b'T') => {
+            if let Some(Some(url)) = with(|shell| shell.closed.pop()) {
+                new_tab(&url);
+            }
+        }
+        (true, _, false, 0x09) => step_tab(if shift { -1 } else { 1 }),
+        (true, false, false, b'1'..=b'9') => {
+            let tab = with(|shell| {
+                let index = (letter - b'1') as usize;
+                let tab = if letter == b'9' { shell.tabs.last() } else { shell.tabs.get(index) };
+                tab.map(|tab| tab.id)
+            });
+            if let Some(Some(id)) = tab {
+                select(id);
+            }
+        }
+        (true, false, false, b'R') | (false, false, false, 0x74) => {
+            if let Some(browser) = active_browser() {
+                browser.reload();
+            }
+        }
+        (false, false, true, 0x25) => {
+            if let Some(browser) = active_browser() {
+                browser.go_back();
+            }
+        }
+        (false, false, true, 0x27) => {
+            if let Some(browser) = active_browser() {
+                browser.go_forward();
+            }
+        }
+        (true, _, false, 0xBB | 0x6B) => zoom(ZoomCommand::IN),
+        (true, _, false, 0xBD | 0x6D) => zoom(ZoomCommand::OUT),
+        (true, false, false, b'0' | 0x60) => zoom(ZoomCommand::RESET),
+        (false, false, false, 0x7A) => set_fullscreen(None),
+        (false, false, false, 0x7B) => {
+            if let Some(host) = active_browser().and_then(|browser| browser.host()) {
+                host.show_dev_tools(None, None, None, None);
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Keys that pages may use themselves, so they only count if the page ignored them.
+fn late_shortcut(event: &KeyEvent) -> bool {
+    use sys::cef_event_flags_t as Flag;
+    let held = |flag: Flag| event.modifiers & flag.0 != 0;
+    let (ctrl, shift) = (held(Flag::EVENTFLAG_CONTROL_DOWN), held(Flag::EVENTFLAG_SHIFT_DOWN));
+    if held(Flag::EVENTFLAG_ALT_DOWN) {
+        return false;
+    }
+    match (ctrl, event.windows_key_code) {
+        (true, 0x46) if !shift => find_in_page(),
+        (true, 0x44) if !shift => {
+            toggle_bookmark();
+        }
+        (true, 0x50) if !shift => {
+            if let Some(browser) = active_browser() {
+                print(&browser);
+            }
+        }
+        (true, 0x48) if !shift => open_library("history"),
+        (true, 0x4F) if shift => open_library("bookmarks"),
+        (true, 0x47) | (false, 0x72) => run(&format!("shell.findNext({})", !shift)),
+        _ => return false,
+    }
+    true
+}
+
+/// `None` switches to the other state.
+fn set_fullscreen(on: Option<bool>) {
+    let Some((window, stage, on)) = with(|shell| {
+        shell.fullscreen = on.unwrap_or(!shell.fullscreen);
+        (shell.window.clone(), shell.stage.clone(), shell.fullscreen)
+    }) else {
+        return;
+    };
+    arrange(&stage, on);
+    window.set_fullscreen(on as i32);
+    layout();
+}
+
+// --- Browser callbacks ---
+
+wrap_client! {
+    struct ShellClient;
+
+    impl Client {
+        fn request_handler(&self) -> Option<RequestHandler> {
+            Some(app::PotooRequestHandler::new())
+        }
+
+        fn context_menu_handler(&self) -> Option<ContextMenuHandler> {
+            Some(app::PotooContextMenuHandler::new())
+        }
+
+        fn life_span_handler(&self) -> Option<LifeSpanHandler> {
+            Some(ShellLifeSpanHandler::new())
+        }
+
+        fn display_handler(&self) -> Option<DisplayHandler> {
+            Some(ShellDisplayHandler::new())
+        }
+
+        fn download_handler(&self) -> Option<DownloadHandler> {
+            Some(downloads::PotooDownloadHandler::new())
+        }
+
+        fn permission_handler(&self) -> Option<PermissionHandler> {
+            Some(permissions::PotooPermissionHandler::new())
+        }
+
+        fn print_handler(&self) -> Option<PrintHandler> {
+            Some(printing::PotooPrintHandler::new())
+        }
+
+        fn find_handler(&self) -> Option<FindHandler> {
+            Some(ShellFindHandler::new())
+        }
+
+        fn load_handler(&self) -> Option<LoadHandler> {
+            Some(ShellLoadHandler::new())
+        }
+
+        fn keyboard_handler(&self) -> Option<KeyboardHandler> {
+            Some(ShellKeyboardHandler::new())
+        }
+
+        fn drag_handler(&self) -> Option<DragHandler> {
+            Some(ShellDragHandler::new())
+        }
+
+        fn on_process_message_received(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _source_process: ProcessId,
+            message: Option<&mut ProcessMessage>,
+        ) -> ::std::os::raw::c_int {
+            let Some(message) = message else { return 0 };
+            if text(&message.name()) != MESSAGE || !is_shell(browser.as_deref()) {
+                return 0;
+            }
+            let data = message.argument_list().map(|list| text(&list.string(0))).unwrap_or_default();
+            act(&serde_json::from_str(&data).unwrap_or_default());
+            1
+        }
+    }
+}
+
+/// Only the interface itself may send commands, even if a tab shows the same address.
+fn is_shell(browser: Option<&Browser>) -> bool {
+    let views = with(|shell| [shell.view.clone(), shell.menu.clone()]);
+    let mut own = views.into_iter().flatten().filter_map(|view| view.browser());
+    browser.is_some_and(|browser| own.any(|own| own.identifier() == browser.identifier()))
+}
+
+wrap_task! {
+    struct CloseTab {
+        id: i32,
+    }
+
+    impl Task {
+        fn execute(&self) {
+            close_tab(self.id);
+        }
+    }
+}
+
+wrap_completion_callback! {
+    struct Done;
+
+    impl CompletionCallback {}
+}
+
+wrap_task! {
+    struct Reload {
+        browser: Browser,
+    }
+
+    impl Task {
+        fn execute(&self) {
+            self.browser.reload();
+        }
+    }
+}
+
+wrap_task! {
+    struct RunCode {
+        code: String,
+    }
+
+    impl Task {
+        fn execute(&self) {
+            run(&self.code);
+            render();
+        }
+    }
+}
+
+wrap_task! {
+    struct RemoveView {
+        root: Panel,
+        view: BrowserView,
+    }
+
+    impl Task {
+        fn execute(&self) {
+            self.root.remove_child_view(Some(&mut View::from(&self.view)));
+        }
+    }
+}
+
+wrap_life_span_handler! {
+    struct ShellLifeSpanHandler;
+
+    impl LifeSpanHandler {
+        // Only what the user clicked may open something; see on_popup_browser_view_created.
+        fn on_before_popup(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _popup_id: ::std::os::raw::c_int,
+            _target_url: Option<&CefString>,
+            _target_frame_name: Option<&CefString>,
+            _target_disposition: WindowOpenDisposition,
+            user_gesture: ::std::os::raw::c_int,
+            _popup_features: Option<&PopupFeatures>,
+            _window_info: Option<&mut WindowInfo>,
+            _client: Option<&mut Option<Client>>,
+            _settings: Option<&mut BrowserSettings>,
+            _extra_info: Option<&mut Option<DictionaryValue>>,
+            _no_javascript_access: Option<&mut ::std::os::raw::c_int>,
+        ) -> ::std::os::raw::c_int {
+            (user_gesture == 0) as _
+        }
+
+        fn on_after_created(&self, browser: Option<&mut Browser>) {
+            app::browser_opened(browser);
+        }
+
+        // A page closed itself. By default CEF would close the whole window.
+        fn do_close(&self, browser: Option<&mut Browser>) -> ::std::os::raw::c_int {
+            let Some(tab) = tab_of(browser.as_deref()) else { return 0 };
+            post_task(ThreadId::UI, Some(&mut CloseTab::new(tab)));
+            1
+        }
+
+        fn on_before_close(&self, browser: Option<&mut Browser>) {
+            if let Some(browser) = &browser {
+                permissions::forget(browser.identifier());
+            }
+            app::browser_closed(browser);
+        }
+    }
+}
+
+wrap_display_handler! {
+    struct ShellDisplayHandler;
+
+    impl DisplayHandler {
+        fn on_address_change(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            url: Option<&CefString>,
+        ) {
+            if frame.is_none_or(|frame| frame.is_main() == 0) {
+                return;
+            }
+            let url = url.map(CefString::to_string).unwrap_or_default();
+            change(browser, |tab| {
+                if state::site_of(&tab.url) != state::site_of(&url) {
+                    tab.icon.clear();
+                }
+                if !tab.private {
+                    history::visit(&url);
+                }
+                tab.url = url;
+            });
+        }
+
+        fn on_title_change(&self, browser: Option<&mut Browser>, title: Option<&CefString>) {
+            let title = title.map(CefString::to_string).unwrap_or_default();
+            change(browser, |tab| {
+                if !tab.private {
+                    history::set_title(&tab.url, &title);
+                }
+                tab.title = title;
+            });
+        }
+
+        fn on_favicon_urlchange(&self, browser: Option<&mut Browser>, icon_urls: Option<&mut CefStringList>) {
+            let icon = icon_urls.and_then(|urls| std::mem::take(urls).into_iter().next()).unwrap_or_default();
+            change(browser, |tab| {
+                if !tab.private {
+                    history::set_icon(&tab.url, &icon);
+                }
+                tab.icon = icon;
+            });
+        }
+
+        fn on_media_access_change(
+            &self,
+            browser: Option<&mut Browser>,
+            has_video_access: ::std::os::raw::c_int,
+            has_audio_access: ::std::os::raw::c_int,
+        ) {
+            change(browser, |tab| {
+                tab.live = match (has_video_access != 0, has_audio_access != 0) {
+                    (true, true) => "Bild und Ton werden aufgenommen",
+                    (true, false) => "Bild wird aufgenommen",
+                    (false, true) => "Ton wird aufgenommen",
+                    (false, false) => "",
+                };
+            });
+        }
+
+        fn on_fullscreen_mode_change(&self, _browser: Option<&mut Browser>, fullscreen: ::std::os::raw::c_int) {
+            set_fullscreen(Some(fullscreen != 0));
+        }
+    }
+}
+
+wrap_load_handler! {
+    struct ShellLoadHandler;
+
+    impl LoadHandler {
+        // Another page has replaced the old one.
+        fn on_load_start(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            _transition_type: TransitionType,
+        ) {
+            let Some(browser) = browser.filter(|_| frame.is_some_and(|frame| frame.is_main() != 0)) else { return };
+            permissions::forget(browser.identifier());
+            if let Some(tab) = tab_of(Some(browser)) {
+                run(&format!("globalThis.shell?.pageChanged({tab})"));
+                render();
+            }
+        }
+
+        fn on_load_error(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            error_code: Errorcode,
+            _error_text: Option<&CefString>,
+            _failed_url: Option<&CefString>,
+        ) {
+            let offline = *error_code.as_ref() == sys::cef_errorcode_t::ERR_INTERNET_DISCONNECTED;
+            if !offline || !settings::on("antics") || frame.is_none_or(|frame| frame.is_main() == 0) {
+                return;
+            }
+            change(browser, |tab| tab.offline = true);
+            layout();
+            if with(|shell| shell.page_hidden()) == Some(true) {
+                focus_shell();
+            }
+        }
+
+        fn on_loading_state_change(
+            &self,
+            browser: Option<&mut Browser>,
+            is_loading: ::std::os::raw::c_int,
+            can_go_back: ::std::os::raw::c_int,
+            can_go_forward: ::std::os::raw::c_int,
+        ) {
+            let mut returns = false;
+            change(browser, |tab| {
+                tab.loading = is_loading != 0;
+                tab.back = can_go_back != 0;
+                tab.forward = can_go_forward != 0;
+                returns = tab.offline && tab.loading;
+                tab.offline &= !tab.loading;
+            });
+            if returns {
+                layout();
+            }
+            if is_loading == 0 {
+                save_session();
+            }
+        }
+    }
+}
+
+wrap_find_handler! {
+    struct ShellFindHandler;
+
+    impl FindHandler {
+        fn on_find_result(
+            &self,
+            browser: Option<&mut Browser>,
+            _identifier: ::std::os::raw::c_int,
+            count: ::std::os::raw::c_int,
+            _selection_rect: Option<&Rect>,
+            active_match_ordinal: ::std::os::raw::c_int,
+            final_update: ::std::os::raw::c_int,
+        ) {
+            if let Some(tab) = tab_of(browser.as_deref()) {
+                run(&format!("shell.found({tab}, {count}, {active_match_ordinal}, {})", final_update != 0));
+            }
+        }
+    }
+}
+
+wrap_keyboard_handler! {
+    struct ShellKeyboardHandler;
+
+    impl KeyboardHandler {
+        fn on_pre_key_event(
+            &self,
+            _browser: Option<&mut Browser>,
+            event: Option<&KeyEvent>,
+            _os_event: Option<&mut sys::XEvent>,
+            _is_keyboard_shortcut: Option<&mut ::std::os::raw::c_int>,
+        ) -> ::std::os::raw::c_int {
+            event.is_some_and(|event| event.type_ == KeyEventType::RAWKEYDOWN && shortcut(event)) as _
+        }
+
+        fn on_key_event(
+            &self,
+            _browser: Option<&mut Browser>,
+            event: Option<&KeyEvent>,
+            _os_event: Option<&mut sys::XEvent>,
+        ) -> ::std::os::raw::c_int {
+            event.is_some_and(|event| event.type_ == KeyEventType::RAWKEYDOWN && late_shortcut(event)) as _
+        }
+    }
+}
+
+wrap_drag_handler! {
+    struct ShellDragHandler;
+
+    impl DragHandler {
+        // The parts of the interface that move the window.
+        fn on_draggable_regions_changed(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            regions: Option<&[DraggableRegion]>,
+        ) {
+            let main = with(|shell| shell.view.clone()).and_then(|view| view.browser());
+            let from = browser.map(|browser| browser.identifier());
+            if main.is_some_and(|main| Some(main.identifier()) == from) && let Some(window) = with(|shell| shell.window.clone()) {
+                window.set_draggable_regions(regions);
+            }
+        }
+    }
+}
+
+// --- Windows that Chromium opens by itself ---
+// After installing an extension, for example, Chromium wants to show one of its own windows. It is
+// not needed: what it should show becomes a tab.
+
+wrap_client! {
+    pub struct ForeignClient;
+
+    impl Client {
+        fn life_span_handler(&self) -> Option<LifeSpanHandler> {
+            Some(ForeignLifeSpanHandler::new())
+        }
+
+        fn request_handler(&self) -> Option<RequestHandler> {
+            Some(ForeignRequestHandler::new())
+        }
+    }
+}
+
+wrap_life_span_handler! {
+    struct ForeignLifeSpanHandler;
+
+    impl LifeSpanHandler {
+        fn on_after_created(&self, browser: Option<&mut Browser>) {
+            let Some(browser) = browser.cloned() else { return };
+            app::browser_opened(Some(&mut browser.clone()));
+            post_task(ThreadId::UI, Some(&mut CloseForeign::new(browser)));
+        }
+
+        fn on_before_close(&self, browser: Option<&mut Browser>) {
+            app::browser_closed(browser);
+        }
+    }
+}
+
+wrap_request_handler! {
+    struct ForeignRequestHandler;
+
+    impl RequestHandler {
+        fn on_before_browse(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _user_gesture: ::std::os::raw::c_int,
+            _is_redirect: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            let url = request.map(|request| text(&request.url())).unwrap_or_default();
+            if frame.is_some_and(|frame| frame.is_main() != 0)
+                && ["http://", "https://", "chrome-extension://"].iter().any(|start| url.starts_with(start))
+            {
+                new_tab(&url);
+            }
+            1
+        }
+    }
+}
+
+wrap_task! {
+    struct CloseForeign {
+        browser: Browser,
+    }
+
+    impl Task {
+        fn execute(&self) {
+            let mut browser = self.browser.clone();
+            if let Some(window) = browser_view_get_for_browser(Some(&mut browser)).and_then(|view| view.window()) {
+                window.hide();
+            }
+            if let Some(host) = browser.host() {
+                host.close_browser(1);
+            }
+        }
+    }
+}
+
+// --- The interface's own files ---
+
+wrap_scheme_handler_factory! {
+    struct ShellSchemeFactory;
+
+    impl SchemeHandlerFactory {
+        fn create(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _scheme_name: Option<&CefString>,
+            request: Option<&mut Request>,
+        ) -> Option<ResourceHandler> {
+            let url = text(&request?.url());
+            let (mime, body) = match url.strip_prefix(ORIGIN)? {
+                "" | "menu" => ("text/html", include_str!("../shell/index.html")),
+                "shell.css" => ("text/css", include_str!("../shell/shell.css")),
+                "antics.js" => ("text/javascript", include_str!("../shell/antics.js")),
+                "bird.js" => ("text/javascript", include_str!("../shell/bird.js")),
+                "shell.js" => ("text/javascript", include_str!("../shell/shell.js")),
+                _ => return None,
+            };
+            Some(network::respond(mime, body.into()))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::insecure;
+
+    #[test]
+    fn warns_about_open_connections() {
+        for url in ["http://example.com/", "http://8.8.8.8/a", "http://example.com:8080"] {
+            assert!(insecure(url), "{url}");
+        }
+        for url in ["https://example.com/", "http://192.168.1.1/", "http://localhost:3000/", "http://fritz.box/", "about:blank"] {
+            assert!(!insecure(url), "{url}");
+        }
+    }
+}

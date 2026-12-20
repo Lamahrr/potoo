@@ -1,0 +1,65 @@
+#!/bin/bash
+# Tests the new interface on invisible screens, with throwaway data and downloads.
+# The parts run at the same time; name some to run only those: tools/test-neu.sh suche
+cd "$(dirname "$0")/.." || exit 1
+mkdir -p target/shots
+[ $# = 0 ] && set -- fenster fragen suche bibliothek komfort vogel
+
+part() {
+    local name=$1 number=$2 data=$PWD/target/testneu-$1 log=target/test-neu-$1 screen browser tests result
+    local display=:$((number)) port=$((9300 + number * 2))
+    rm -rf "$data"; mkdir -p "$data/config" "$data/home" "$data/Downloads" "$data/potoo-browser-neu/shields"
+    cp -r target/smoke/engine.dat target/smoke/lists "$data/potoo-browser-neu/shields/"
+    echo "XDG_DOWNLOAD_DIR=\"$data/Downloads\"" > "$data/config/user-dirs.dirs"
+    distrobox enter browserdev -- sh -c "Xvfb $display -screen 0 1280x820x24 >/dev/null 2>&1 & echo \$! > $log.pid; DISPLAY=$display openbox >/dev/null 2>&1 & wait" & screen=$!
+    sleep 2
+    # Stands in for the programs of the system and writes down what it should open.
+    mkdir -p "$data/bin"; printf '#!/bin/sh\necho "$1" >> "%s/opened"\n' "$data" > "$data/bin/xdg-open"; chmod +x "$data/bin/xdg-open"
+    local start=(env -u WAYLAND_DISPLAY PATH="$data/bin:$PATH" DISPLAY="$display" HOME="$data/home" XDG_CONFIG_HOME="$data/config" XDG_DATA_HOME="$data" XDG_CACHE_HOME="$data/cache" POTOO_DEBUG=1
+        dist/potoo-browser --neu --ozone-platform=x11)
+    "${start[@]}" --remote-debugging-port=$port --host-resolver-rules='MAP *.example 127.0.0.1' \
+        --use-fake-device-for-media-stream --unsafely-treat-insecure-origin-as-secure=http://potoo-test.example:$((port + 1)) > "$log.log" 2>&1 & browser=$!
+    distrobox enter browserdev -- env DISPLAY="$display" timeout 90 node tools/e2e-neu.mjs "$name" $port "$data" "$PWD/target/shots" & tests=$!
+    if [ "$name" = suche ]; then
+        # A second start, as with a click on the desktop icon, once the tests ask for it
+        until [ -e "$data/again" ] || ! kill -0 $tests 2>/dev/null; do sleep .3; done
+        timeout 20 "${start[@]}" "http://potoo-test.example:$((port + 1))/zweitstart" > "$log-again.log" 2>&1
+    fi
+    wait $tests; result=$?
+    kill $browser 2>/dev/null; wait $browser; echo "browser exit code: $?"
+    # Both cleared the history, so Chromium's own list has to go too: with a normal end at once,
+    # after being killed with the next start
+    if [ "$name" = bibliothek ]; then
+        "${start[@]}" > "$log-again.log" 2>&1 & browser=$!
+        for _ in $(seq 50); do [ -e "$data/potoo-browser-neu/clear-history" ] || break; sleep .2; done
+        kill $browser; wait $browser
+    fi
+    if [ "$name" = bibliothek ] || [ "$name" = fenster ]; then
+        if [ ! -e "$data/potoo-browser-neu/clear-history" ] && ! grep -qs potoo-test "$data/potoo-browser-neu/profile/Default/History"; then
+            echo "ok     Chromium's own history is gone"
+        else echo "FAILED Chromium's own history is still there"; result=1; fi
+    fi
+    if [ "$name" = komfort ]; then
+        # The next start brings the tabs back, but only loads the one that was shown
+        "${start[@]}" --remote-debugging-port=$port > "$log-again.log" 2>&1 & browser=$!
+        sleep 4; node_check=$(distrobox enter browserdev -- timeout 20 node tools/restored.mjs $port "$data"); echo "$node_check"
+        case $node_check in ok*) ;; *) result=1;; esac
+        kill $browser; wait $browser
+        if [ -e "$data/potoo-browser-neu/clear-sites" ] || [ -e "$data/potoo-browser-neu/profile/Default/Local Storage/leveldb/LOCK.alt" ]; then echo "FAILED site data was not deleted"; result=1; fi
+    fi
+    grep -E 'potoo:|panick|FATAL' "$log.log"
+    distrobox enter browserdev -- sh -c "kill \$(cat $log.pid); rm $log.pid"; wait $screen
+    return $result
+}
+
+number=95; jobs=()
+for name; do
+    number=$((number + 1))
+    part "$name" $number > "target/test-neu-$name.out" 2>&1 & jobs+=($!)
+done
+failed=0; index=0
+for name; do
+    wait "${jobs[$index]}" || failed=1; index=$((index + 1))
+    echo "--- $name"; cat "target/test-neu-$name.out"
+done
+exit $failed

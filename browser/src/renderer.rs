@@ -1,0 +1,174 @@
+//! Runs scriptlets and hides ad elements. Runs in the sandboxed page processes.
+
+use crate::{shell, state};
+use cef::*;
+use std::{collections::HashSet, sync::Arc};
+
+/// Message from the browser process with the current list of sites that have shields off.
+pub const OFF_SITES_MESSAGE: &str = "potoo-off-sites";
+/// The same list as a command line switch, for newly started processes.
+pub const OFF_SITES_SWITCH: &str = "potoo-off-sites";
+
+wrap_render_process_handler! {
+    pub struct PotooRenderProcessHandler;
+
+    impl RenderProcessHandler {
+        fn on_web_kit_initialized(&self) {
+            if let Some(command_line) = command_line_get_global() {
+                state::set_off_sites(&state::switch(&command_line, OFF_SITES_SWITCH));
+            }
+        }
+
+        fn on_process_message_received(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _source_process: ProcessId,
+            message: Option<&mut ProcessMessage>,
+        ) -> ::std::os::raw::c_int {
+            let Some(message) = message else { return 0 };
+            if CefString::from(&message.name()).to_string() != OFF_SITES_MESSAGE {
+                return 0;
+            }
+            if let Some(arguments) = message.argument_list() {
+                state::set_off_sites(&CefString::from(&arguments.string(0)).to_string());
+            }
+            1
+        }
+
+        // Called before any script of the page runs.
+        fn on_context_created(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            context: Option<&mut V8Context>,
+        ) {
+            let (Some(frame), Some(context)) = (frame, context) else { return };
+            if [shell::ORIGIN, shell::MENU].contains(&&*CefString::from(&frame.url()).to_string()) {
+                connect_shell(frame, context);
+                return;
+            }
+            protect(frame, context);
+        }
+    }
+}
+
+/// Gives Potoo's own interface a function to send commands to the browser process.
+fn connect_shell(frame: &Frame, context: &V8Context) -> Option<()> {
+    let name = CefString::from("potooSend");
+    let mut send = v8_value_create_function(Some(&name), Some(&mut SendHandler::new(frame.clone())))?;
+    context.global()?.set_value_bykey(Some(&name), Some(&mut send), V8Propertyattribute::default());
+    Some(())
+}
+
+wrap_v8_handler! {
+    struct SendHandler {
+        frame: Frame,
+    }
+
+    impl V8Handler {
+        fn execute(
+            &self,
+            _name: Option<&CefString>,
+            _object: Option<&mut V8Value>,
+            arguments: Option<&[Option<V8Value>]>,
+            _retval: Option<&mut Option<V8Value>>,
+            _exception: Option<&mut CefString>,
+        ) -> ::std::os::raw::c_int {
+            let Some(Some(data)) = arguments.and_then(|arguments| arguments.first()) else { return 0 };
+            let Some(mut message) = process_message_create(Some(&shell::MESSAGE.into())) else { return 0 };
+            if let Some(list) = message.argument_list() {
+                list.set_string(0, Some(&data.string().as_str().into()));
+            }
+            self.frame.send_process_message(ProcessId::BROWSER, Some(&mut message));
+            1
+        }
+    }
+}
+
+/// Goes with the Sec-GPC header in network.rs.
+const GPC: &str = "Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, enumerable: true, configurable: true })";
+
+fn protect(frame: &Frame, context: &V8Context) -> Option<()> {
+    let engine = state::ENGINE.read().unwrap();
+    let shields = engine.as_ref()?;
+
+    // about:blank and srcdoc frames belong to the page that created them.
+    let mut url = CefString::from(&frame.url()).to_string();
+    if !url.starts_with("http") {
+        url = eval(context, "self.origin")?.string() + "/";
+    }
+    let top = eval(context, "(a => a?.length ? a[a.length - 1] : '')(location.ancestorOrigins)")?.string();
+    if state::is_off(if top.is_empty() { &url } else { &top }) {
+        return None;
+    }
+
+    eval(context, GPC);
+    let script = shields.document_script(&url)?;
+    if !script.scriptlets.is_empty() {
+        eval(context, &script.scriptlets);
+    }
+    let start = eval(context, &script.cosmetic)?;
+    let mut handler = LookupHandler::new(Arc::new(script.exceptions));
+    let lookup = v8_value_create_function(Some(&"lookup".into()), Some(&mut handler));
+    start.execute_function(None, Some(&[lookup]));
+    Some(())
+}
+
+fn eval(context: &V8Context, code: &str) -> Option<V8Value> {
+    let mut result = None;
+    let mut exception = None;
+    let ok = context.eval(Some(&code.into()), None, 0, Some(&mut result), Some(&mut exception));
+    if ok == 0 {
+        if std::env::var_os("POTOO_DEBUG").is_some() {
+            let message = exception.map(|e| CefString::from(&e.message()).to_string());
+            eprintln!("potoo: page script failed: {message:?}");
+        }
+        return None;
+    }
+    result
+}
+
+trait StringExt {
+    fn string(&self) -> String;
+}
+
+impl StringExt for V8Value {
+    fn string(&self) -> String {
+        CefString::from(&self.string_value()).to_string()
+    }
+}
+
+wrap_v8_handler! {
+    // `(classesJson, idsJson) => selectorsJson`
+    struct LookupHandler {
+        exceptions: Arc<HashSet<String>>,
+    }
+
+    impl V8Handler {
+        fn execute(
+            &self,
+            _name: Option<&CefString>,
+            _object: Option<&mut V8Value>,
+            arguments: Option<&[Option<V8Value>]>,
+            retval: Option<&mut Option<V8Value>>,
+            _exception: Option<&mut CefString>,
+        ) -> ::std::os::raw::c_int {
+            let list = |index: usize| -> Vec<String> {
+                arguments
+                    .and_then(|arguments| arguments.get(index)?.as_ref())
+                    .and_then(|value| serde_json::from_str(&value.string()).ok())
+                    .unwrap_or_default()
+            };
+            let selectors = match &*state::ENGINE.read().unwrap() {
+                Some(shields) => shields.generic_selectors(&list(0), &list(1), &self.exceptions),
+                None => Vec::new(),
+            };
+            if let Some(retval) = retval {
+                let json = serde_json::to_string(&selectors).unwrap_or_default();
+                *retval = v8_value_create_string(Some(&json.as_str().into()));
+            }
+            1
+        }
+    }
+}

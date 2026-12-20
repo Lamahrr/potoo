@@ -1,0 +1,107 @@
+//! What the user can choose in the new interface. Saved in settings.json.
+
+use crate::{app, history, state};
+use cef::*;
+use serde_json::{Value, json};
+use std::{
+    fs,
+    sync::{LazyLock, Mutex},
+};
+
+/// Name, title and address of the search engines. The first one is the default.
+const ENGINES: &[(&str, &str, &str)] = &[
+    ("startpage", "Startpage", "https://www.startpage.com/sp/search?query="),
+    ("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q="),
+    ("brave", "Brave Search", "https://search.brave.com/search?q="),
+    ("ecosia", "Ecosia", "https://www.ecosia.org/search?q="),
+    ("google", "Google", "https://www.google.com/search?q="),
+    ("bing", "Bing", "https://www.bing.com/search?q="),
+];
+
+fn defaults() -> Value {
+    json!({
+        "search": ENGINES[0].0,
+        "theme": "system",
+        "restore": true,
+        // What the bird does besides sitting there
+        "antics": true,
+        "askFolder": false,
+        "thirdParty": false,
+    })
+}
+
+static VALUES: LazyLock<Mutex<Value>> = LazyLock::new(|| {
+    let saved = fs::read(state::data_dir().join("settings.json")).unwrap_or_default();
+    let saved: Value = serde_json::from_slice(&saved).unwrap_or_default();
+    let mut values = defaults();
+    for (name, value) in values.as_object_mut().expect("an object") {
+        if allowed(name, &saved[name]) {
+            *value = saved[name].clone();
+        }
+    }
+    Mutex::new(values)
+});
+
+fn allowed(name: &str, value: &Value) -> bool {
+    match name {
+        "search" => ENGINES.iter().any(|engine| value == engine.0),
+        "theme" => ["system", "light", "dark"].iter().any(|theme| value == theme),
+        _ => value.is_boolean() && !defaults()[name].is_null(),
+    }
+}
+
+pub fn on(name: &str) -> bool {
+    VALUES.lock().unwrap()[name] == true
+}
+
+pub fn set(name: &str, value: &Value) {
+    if !allowed(name, value) {
+        return;
+    }
+    let data = {
+        let mut values = VALUES.lock().unwrap();
+        values[name] = value.clone();
+        values.to_string()
+    };
+    if let Err(error) = history::write("settings.json", &data) {
+        eprintln!("potoo: cannot save settings.json: {error}");
+    }
+    if let Some(context) = request_context_get_global_context() {
+        apply(&context);
+    }
+}
+
+/// Title and address of the chosen search engine.
+pub fn search_engine() -> (&'static str, &'static str) {
+    let values = VALUES.lock().unwrap();
+    let engine = ENGINES.iter().find(|engine| values["search"] == engine.0).unwrap_or(&ENGINES[0]);
+    (engine.1, engine.2)
+}
+
+/// For the settings page of `shell.js`.
+pub fn describe() -> Value {
+    let engines: Vec<Value> = ENGINES.iter().map(|(id, title, _)| json!([id, title])).collect();
+    json!({ "values": *VALUES.lock().unwrap(), "engines": engines, "sites": state::off_sites_list() })
+}
+
+/// Hands the settings, and what we think every user wants, to Chromium.
+pub fn apply(context: &RequestContext) {
+    let theme = match VALUES.lock().unwrap()["theme"].as_str() {
+        Some("light") => ColorVariant::LIGHT,
+        Some("dark") => ColorVariant::DARK,
+        _ => ColorVariant::SYSTEM,
+    };
+    context.set_chrome_color_scheme(theme, app::THEME_COLOR);
+    // 1 blocks cookies of other sites than the visited one.
+    app::prefer(context, "profile.cookie_controls_mode", &|value| value.set_int(!on("thirdParty") as i32));
+    // Video calls must not tell a page the address of this computer in the home network.
+    app::prefer(context, "webrtc.ip_handling_policy", &|value| {
+        value.set_string(Some(&"default_public_interface_only".into()))
+    });
+    app::prefer(context, "spellcheck.dictionaries", &|value| {
+        let Some(mut list) = list_value_create() else { return 0 };
+        list.set_string(0, Some(&"de".into()));
+        list.set_string(1, Some(&"en-US".into()));
+        value.set_list(Some(&mut list))
+    });
+}
