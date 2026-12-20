@@ -20,8 +20,12 @@ if [ ! -e "$dist/.stripped" ] || [ "$cef/libcef.so" -nt "$dist/.stripped" ]; the
     touch "$dist/.stripped"
 fi
 cp -u "$cef"/{libvk_swiftshader.so,libvulkan.so.1,icudtl.dat,v8_context_snapshot.bin,vk_swiftshader_icd.json} "$dist/"
-cp -u "$cef"/*.pak "$dist/"
-cp -u "$cef"/locales/{de,en-US}*.pak "$dist/locales/"
+for pak in "$cef"/*.pak "$cef"/locales/{de,en-US}*.pak; do
+    copy=$dist/${pak#"$cef/"}
+    # Replace instead of overwrite, as below
+    if [ "$pak" -nt "$copy" ]; then cp "$pak" "$copy.new"; mv "$copy.new" "$copy"; fi
+done
+tools/eigenes-logo.py "$dist"
 mkdir -p "$dist/ui" && cp ui/* "$dist/ui/"
 # Replace instead of overwrite: the program may be running.
 cp target/release/potoo-browser "$dist/potoo-browser.new"

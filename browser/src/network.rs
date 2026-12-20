@@ -37,8 +37,8 @@ impl Subject {
     }
 
     fn judge_alias(&self, alias: &str) -> Verdict {
-        match cname::split_host(&self.url) {
-            Some((before, _, after)) => self.judge(&format!("{before}{alias}{after}")),
+        match &*state::ENGINE.read().unwrap() {
+            Some(shields) => shields.check_alias(&self.url, alias, &self.source, self.kind, &self.method),
             None => Verdict::Allow,
         }
     }

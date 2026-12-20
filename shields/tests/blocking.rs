@@ -66,3 +66,15 @@ fn splits_hosts() {
     assert_eq!(split_host("https://a.test"), Some(("https://", "a.test", "")));
     assert_eq!(split_host("about:blank"), None);
 }
+
+#[test]
+fn aliases_respect_exceptions_for_the_bare_host() {
+    let check = |rules: &str, alias| shields(rules).check_alias("https://x.news.example/i.js", alias, SITE, "script", "get");
+    let block = "||tracker.test^$third-party";
+    assert_eq!(check(block, "a.tracker.test"), Verdict::Block);
+    assert_eq!(check(block, "a.fine.test"), Verdict::Allow);
+    assert_eq!(check(&format!("{block}\n@@||tracker.test/|$domain=news.example"), "a.tracker.test"), Verdict::Allow);
+    assert_eq!(check(&format!("{block}\n@@||tracker.test/|$domain=other.example"), "a.tracker.test"), Verdict::Block);
+    // A rule for a path still counts if nothing speaks against it.
+    assert_eq!(check("||tracker.test/i.js", "a.tracker.test"), Verdict::Block);
+}

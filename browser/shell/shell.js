@@ -130,6 +130,38 @@ const shell = globalThis.shell = {
             : count === 1 ? 'Ein Lesezeichen übernommen.' : `${count} Lesezeichen übernommen.`;
         if (view) load();
     },
+    passwords(query, data) { if (view === 'passwords' && query === $('filter').value) renderPasswords(data); },
+    password: (origin, user, word) => showPassword(origin, user, word),
+    saved(good) {
+        if (view !== 'passwords') return;
+        load();
+        $('note').textContent = good ? 'Gespeichert.' : 'Das ließ sich nicht speichern. Stimmt die Adresse?';
+    },
+    invented(word) { const field = document.querySelector('.newLogin [name=password]'); if (field) { field.type = 'text'; field.value = word; } },
+    unlocked(good) {
+        if (view !== 'passwords') return;
+        if (good) { $('note').textContent = ''; return load(); }
+        const field = document.querySelector('.unlock input');
+        $('note').textContent = 'Das war nicht das richtige Hauptpasswort.';
+        field.disabled = false; field.select();
+    },
+    masterSet(good, on) {
+        if (view !== 'passwords') return;
+        if (good) load();
+        $('note').textContent = !good ? 'Das alte Hauptpasswort stimmt nicht.' : on ? 'Hauptpasswort gesetzt. Merk es dir gut: Ohne das kommt niemand mehr an die Passwörter.' : 'Hauptpasswort entfernt.';
+    },
+    passwordsImported(result) {
+        const [count, locked] = result ?? [0, 0];
+        load();
+        $('note').textContent = !result ? 'In Brave sind keine Passwörter gespeichert.'
+            : (count === 1 ? 'Ein Passwort übernommen.' : count ? `${count} Passwörter übernommen.` : locked ? '' : 'Alle Passwörter aus Brave sind schon da.')
+            + (locked ? ` ${locked === 1 ? 'Eins liegt' : `${locked} liegen`} im Passwortspeicher des Systems: In Brave exportieren, dann „Aus CSV-Datei“.` : '');
+    },
+    csvImported(count) {
+        load();
+        $('note').textContent = count === null ? 'In dieser Datei habe ich keine Passwörter gefunden.' : `${count} ${count === 1 ? 'Passwort' : 'Passwörter'} übernommen. Lösch die Datei jetzt, sie ist nicht verschlüsselt.`;
+    },
+    exported(path, good) { $('note').textContent = good ? `Gespeichert als ${path}. Nicht verschlüsselt, also danach löschen.` : 'Das hat nicht geklappt.'; },
     settings(data) { if (view === 'settings') renderSettings(data); },
     start(total, eatenToday, pages) {
         if (!$('palette').classList.contains('scene') || secret || demo || flight.running) return;
@@ -188,18 +220,37 @@ const shell = globalThis.shell = {
 let finding = null;    // Number of the tab that is being searched
 let position = 0, firstStep, question = null;
 function renderHeader(next = state.tabs.find(tab => tab.id === state.active)?.question) {
+    // It arrives again every two seconds, which must not close an open list of accounts.
+    const same = JSON.stringify(next ?? null) === JSON.stringify(question);
     question = next ?? null;
     $('ask').hidden = !question;
     $('find').hidden = !!question || finding === null;
     $('place').hidden = !!question || finding !== null;
-    if (!question) return;
+    if (!question || same) return;
     $('ask').querySelector('bdi').textContent = question.site;
+    const [deny, allow] = $('ask').querySelectorAll('button'), { login, users } = question;
+    deny.hidden = !!login && login !== 'save';
+    $('who').hidden = login !== 'fill' || users.length < 2;
+    deny.textContent = login ? 'Nie' : 'Ablehnen';
+    allow.textContent = { fill: 'Ausfüllen', save: 'Merken', change: 'Ändern', invent: 'Ja, bitte', locked: 'Entsperren' }[login] ?? 'Erlauben';
+    if (login) {
+        const who = users[0] || 'ohne Namen';
+        $('who').replaceChildren(...users.map((user, i) => make('option', user || 'ohne Namen', { value: i })));
+        $('wish').lastElementChild.textContent = {
+            fill: users.length > 1 ? ' · Anmelden als' : ` · Anmelden als ${who}?`,
+            save: ` · Passwort für ${users[0] || 'diese Seite'} merken?`, change: ` · Neues Passwort für ${users[0] || 'diese Seite'} merken?`,
+            invent: ' · Soll ich ein starkes Passwort ausdenken?', locked: ' · Deine Passwörter sind gesperrt',
+        }[login];
+        $('wish').title = $('wish').textContent;
+        return;
+    }
     $('wish').lastElementChild.textContent = ` möchte ${question.wish}`;
     $('wish').title = $('wish').textContent;
 }
 $('ask').addEventListener('click', event => {
     const answer = event.target.closest('button')?.dataset.answer;
-    if (answer && question) send('answer', { id: question.id, answer });
+    if (answer && question?.login) send('login', { id: question.id, answer, chosen: Number($('who').value) || 0 });
+    else if (answer && question) send('answer', { id: question.id, answer });
 });
 function search(forward = true, next = false) {
     const query = $('needle').value;
@@ -305,7 +356,7 @@ function renderTabs() {
         row.classList.toggle('loading', tab.loading);
         if (row !== brooding) brood(row, tab.loading && state.antics);
         row.classList.toggle('live', !!tab.live);
-        row.classList.toggle('asks', !!tab.question);
+        row.classList.toggle('asks', !!tab.question && !['fill', 'invent', 'locked'].includes(tab.question.login));
         row.title = tab.live;
         row.ariaSelected = String(tab.id === state.active);
         row.children[1].textContent = name;
@@ -578,11 +629,12 @@ $('palette').addEventListener('mousedown', event => {
 
 // --- Library: bookmarks and history ---
 let view = null, confirming;
-const load = () => view === 'settings' ? send('settings') : send('library', { view, query: $('filter').value });
+const load = () => view === 'settings' ? send('settings') : view === 'passwords' ? send('passwords', { query: $('filter').value }) : send('library', { view, query: $('filter').value });
 function show(next) {
     view = next;
     for (const tab of $('views').children) tab.ariaSelected = String(tab.dataset.view === view);
-    $('importBrave').hidden = view !== 'bookmarks';
+    $('importBrave').hidden = view !== 'bookmarks' && view !== 'passwords';
+    for (const id of ['importCsv', 'addLogin', 'lockNow']) $(id).hidden = true;
     $('clearHistory').hidden = view !== 'history';
     $('store').hidden = view !== 'extensions';
     $('filter').style.visibility = view === 'settings' ? 'hidden' : '';
@@ -666,6 +718,95 @@ function makePage(item) {
     row.lastElementChild.addEventListener('click', () => { send('forget', { view, url: item.url }); load(); });
     return row;
 }
+// --- Passwords ---
+function field(name, placeholder, type = 'text') {
+    return make('input', '', { name, placeholder, type, ariaLabel: placeholder, autocomplete: 'off', spellcheck: false, className: 'field' });
+}
+function secretRow({ origin, user }) {
+    const row = make('div', '', { className: 'page secretRow' }), site = origin.replace('https://', '');
+    row.dataset.login = JSON.stringify([origin, user]);
+    const open = make('button', '', { className: 'open', title: 'Seite öffnen' }), word = make('code', '', { hidden: true });
+    open.append(make('b', site.replace(/^(http:\/\/)?(www\.)?/, '')[0]?.toUpperCase() ?? ''), make('span', site), make('small', user || 'ohne Namen'));
+    open.addEventListener('click', () => leaveFor(origin, true));
+    const act = (label, command, run) => {
+        const button = make('button', label, { className: 'mini' });
+        button.addEventListener('click', () => run ? run(button) : send('password', { command, origin, user }));
+        return button;
+    };
+    const told = (command, text) => () => { send('password', { command, origin, user }); $('note').textContent = text; };
+    const show = act('Zeigen', 'show', button => {
+        if (word.hidden) return send('password', { command: 'show', origin, user });
+        word.hidden = true; word.textContent = ''; button.textContent = 'Zeigen';
+    });
+    show.classList.add('show');
+    const remove = act('Löschen', 'remove', button => {
+        if (!button.classList.contains('sure')) { button.classList.add('sure'); button.textContent = 'Wirklich?'; setTimeout(() => { button.classList.remove('sure'); button.textContent = 'Löschen'; }, 4000); return; }
+        send('password', { command: 'remove', origin, user }); load();
+    });
+    row.append(open, word, act('Name', 'copyUser', told('copyUser', 'Name kopiert.')), act('Passwort', 'copy', told('copy', 'Passwort kopiert.')), show, remove);
+    return row;
+}
+function showPassword(origin, user, word) {
+    const row = [...document.querySelectorAll('.secretRow')].find(row => row.dataset.login === JSON.stringify([origin, user]));
+    if (!row || word === null) return;
+    row.querySelector('code').textContent = word;
+    row.querySelector('code').hidden = false;
+    row.querySelector('.show').textContent = 'Verbergen';
+}
+function newLogin() {
+    if (document.querySelector('.newLogin')) return document.querySelector('.newLogin input').focus();
+    const form = make('form', '', { className: 'newLogin card' });
+    const invent = make('button', 'Ausdenken', { type: 'button', className: 'do' });
+    invent.addEventListener('click', () => send('inventPassword'));
+    form.append(field('origin', 'Seite, zum Beispiel github.com'), field('user', 'Name oder E-Mail'), field('password', 'Passwort', 'password'), invent, make('button', 'Speichern', { className: 'do' }));
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        const [origin, user, password] = ['origin', 'user', 'password'].map(name => form.elements[name].value);
+        if (!origin.trim() || !password) { $('note').textContent = 'Seite und Passwort brauche ich beide.'; return; }
+        send('password', { command: 'save', origin: origin.trim(), user: user.trim(), password });
+    });
+    $('pages').prepend(form);
+    form.elements.origin.focus();
+}
+function renderPasswords(data) {
+    const open = data.state === 'open';
+    $('filter').style.visibility = open ? '' : 'hidden';
+    for (const id of ['importBrave', 'importCsv', 'addLogin']) $(id).hidden = !open;
+    $('lockNow').hidden = !open || !data.master;
+    if (data.state === 'broken') return $('pages').replaceChildren(newBird('asleep'), make('p', 'Die Datei mit den Passwörtern lässt sich nicht lesen. Ich fasse sie nicht an, damit nichts verloren geht.'));
+    if (!open) {
+        const form = make('form', '', { className: 'unlock' }), word = field('master', 'Hauptpasswort', 'password');
+        form.append(word, make('button', 'Entsperren', { className: 'do' }));
+        form.addEventListener('submit', event => { event.preventDefault(); word.disabled = true; $('note').textContent = 'Einen Moment …'; send('unlock', { master: word.value }); });
+        $('pages').replaceChildren(newBird('hiding'), make('p', 'Deine Passwörter sind gesperrt.'), form);
+        return word.focus();
+    }
+    const master = make('form', '', { className: 'card master' });
+    if (data.master) master.append(field('old', 'Altes Hauptpasswort', 'password'));
+    master.append(field('new', data.master ? 'Neues (leer: keins mehr)' : 'Hauptpasswort', 'password'), field('again', 'Noch einmal', 'password'), make('button', data.master ? 'Ändern' : 'Setzen', { className: 'do' }));
+    master.addEventListener('submit', event => {
+        event.preventDefault();
+        const { old, new: word, again } = master.elements;
+        if (word.value !== again.value) { $('note').textContent = 'Die beiden sind nicht gleich.'; return; }
+        if (!data.master && word.value.length < 8) { $('note').textContent = 'Nimm mindestens 8 Zeichen.'; return; }
+        $('note').textContent = 'Einen Moment …';
+        send('setMaster', { old: old?.value ?? '', new: word.value });
+    });
+    const searching = !!$('filter').value;
+    $('pages').replaceChildren(
+        ...data.list.map(secretRow),
+        ...(data.list.length ? [] : [newBird(...(searching ? [] : ['asleep'])), make('p', searching ? 'Nichts gefunden.' : 'Noch keine Passwörter. Meldest du dich irgendwo an, frage ich, ob ich es mir merken soll.')]),
+        ...(searching ? [] : [
+            make('h2', 'Sicherheit'),
+            setting('Hauptpasswort', data.master ? 'Potoo fragt einmal nach jedem Start danach' : 'Ohne eins kann jedes Programm, das unter deinem Namen läuft, an deine Passwörter kommen. Vergisst du es, sind sie weg'), master,
+            ...data.never.map(host => action(host, 'Hier soll ich mir nichts merken', 'Wieder fragen', () => { send('password', { command: 'allowAgain', origin: host, user: '' }); load(); })),
+            action('Exportieren', 'Als CSV-Datei im Download-Ordner, für andere Programme. Sie ist nicht verschlüsselt', 'Exportieren', () => send('exportCsv'), 'Wirklich unverschlüsselt?'),
+        ]));
+}
+$('addLogin').addEventListener('click', newLogin);
+on('importCsv', 'importCsv');
+$('lockNow').addEventListener('click', () => { $('note').textContent = ''; send('lock'); load(); });
+
 // --- Settings ---
 const make = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text }, props);
 function setting(title, hint, ...controls) {
@@ -709,7 +850,7 @@ function about() {
 }
 const KEYS = [['Strg+T', 'Neuer Tab'], ['Strg+Umschalt+N', 'Privater Tab'], ['Strg+L', 'Suchen oder Adresse eingeben'], ['Strg+W', 'Tab schließen'],
     ['Strg+Umschalt+T', 'Geschlossenen Tab wieder öffnen'], ['Strg+Tab', 'Nächster Tab'], ['Strg+1 bis 9', 'Zu diesem Tab'], ['Strg+F', 'Auf der Seite suchen'],
-    ['Strg+D', 'Lesezeichen setzen'], ['Strg+Umschalt+O', 'Lesezeichen zeigen'], ['Strg+H', 'Verlauf'], ['Strg+P', 'Drucken'],
+    ['Strg+Umschalt+L', 'Anmeldedaten noch einmal anbieten'], ['Strg+D', 'Lesezeichen setzen'], ['Strg+Umschalt+O', 'Lesezeichen zeigen'], ['Strg+H', 'Verlauf'], ['Strg+P', 'Drucken'],
     ['Strg+Plus / Minus / 0', 'Größer, kleiner, normal'], ['Strg+Umschalt+R', 'Neu laden ohne Zwischenspeicher'], ['F11', 'Vollbild'], ['F12', 'Entwicklerwerkzeuge'], ['Strg+Komma', 'Einstellungen']];
 function renderSettings({ values, engines, sites, update, blocked, lists, chromium, version }) {
     const top = $('pages').scrollTop, focused = [...$('pages').querySelectorAll('button, select')].indexOf(document.activeElement);
@@ -757,7 +898,7 @@ $('clearHistory').addEventListener('click', () => {
     send('clearHistory');
     load();
 });
-on('importBrave', 'importBrave');
+$('importBrave').addEventListener('click', () => send(view === 'passwords' ? 'importPasswords' : 'importBrave'));
 $('store').addEventListener('click', () => leaveFor('https://chromewebstore.google.com/category/extensions', true));
 $('views').addEventListener('click', event => {
     const next = event.target.closest('button')?.dataset.view;

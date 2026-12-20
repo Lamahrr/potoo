@@ -84,16 +84,19 @@ pub fn find(query: &str) -> Vec<Value> {
 // --- Brave ---
 
 /// Brave from Flathub or as a package.
-fn brave_files() -> Vec<PathBuf> {
+pub fn brave_profiles() -> impl Iterator<Item = PathBuf> {
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    let profiles = [".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser", ".config/BraveSoftware/Brave-Browser"]
+    [".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser", ".config/BraveSoftware/Brave-Browser"]
         .into_iter()
-        .filter_map(|folder| fs::read_dir(home.join(folder)).ok())
+        .filter_map(move |folder| fs::read_dir(home.join(folder)).ok())
         .flatten()
         .flatten()
         .map(|entry| entry.path())
-        .filter(|path| path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n == "Default" || n.starts_with("Profile ")));
-    profiles.flat_map(|path| [path.join("Bookmarks"), path.join("AccountBookmarks")]).filter(|path| path.is_file()).collect()
+        .filter(|path| path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n == "Default" || n.starts_with("Profile ")))
+}
+
+fn brave_files() -> Vec<PathBuf> {
+    brave_profiles().flat_map(|path| [path.join("Bookmarks"), path.join("AccountBookmarks")]).filter(|path| path.is_file()).collect()
 }
 
 /// Adds the bookmarks that Brave has and we do not. Returns how many, or `None` if Brave has none.

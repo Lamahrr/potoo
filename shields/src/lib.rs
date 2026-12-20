@@ -87,6 +87,17 @@ impl Shields {
         }
     }
 
+    /// Checks a request whose host is only an alias of `alias`.
+    pub fn check_alias(&self, url: &str, alias: &str, source: &str, kind: &str, method: &str) -> Verdict {
+        let Some((before, _, after)) = cname::split_host(url) else { return Verdict::Allow };
+        let verdict = self.check(&format!("{before}{alias}{after}"), source, kind, method);
+        // uBlock looks at the bare host here, and its exceptions ("@@||alias.test/|") are written for that.
+        let excepted = verdict != Verdict::Allow
+            && Request::new(&format!("{before}{alias}/"), source, kind, method)
+                .is_ok_and(|request| self.engine.check_network_request(&request).exception.is_some());
+        if excepted { Verdict::Allow } else { verdict }
+    }
+
     /// The scripts to run in a document before any of its own code.
     /// `None` for pages that are not http(s).
     pub fn document_script(&self, url: &str) -> Option<DocumentScript> {

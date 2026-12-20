@@ -21,7 +21,7 @@
         <button type="button" id="endFind" aria-label="Suche beenden" title="Suche beenden (Esc)"><svg viewBox="0 0 16 16"><path d="m5 5 6 6m0-6-6 6"/></svg></button>
     </form>
     <div id="ask" role="alertdialog" aria-labelledby="wish" hidden>
-        <p id="wish"><b><bdi></bdi></b><span></span></p>
+        <p id="wish"><b><bdi></bdi></b><span></span></p><select id="who" aria-label="Konto" hidden></select>
         <button data-answer="deny">Ablehnen</button>
         <button data-answer="allow">Erlauben</button>
         <button data-answer="later" aria-label="Jetzt nicht" title="Jetzt nicht"><svg viewBox="0 0 16 16"><path d="m5 5 6 6m0-6-6 6"/></svg></button>
@@ -87,6 +87,7 @@
         <div id="views" role="tablist">
             <button role="tab" data-view="bookmarks">Lesezeichen</button>
             <button role="tab" data-view="history">Verlauf</button>
+            <button role="tab" data-view="passwords">Passwörter</button>
             <button role="tab" data-view="extensions">Erweiterungen</button>
             <button role="tab" data-view="settings">Einstellungen</button>
         </div>
@@ -94,7 +95,7 @@
         <button id="closeLibrary" aria-label="Schließen" title="Schließen (Esc)"><svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg></button>
     </div>
     <div id="pages"></div>
-    <footer><span id="note" role="status"></span><button id="importBrave">Aus Brave übernehmen</button><button id="store">Erweiterungen suchen</button><button id="clearHistory">Verlauf löschen</button></footer>
+    <footer><span id="note" role="status"></span><button id="importBrave">Aus Brave übernehmen</button><button id="importCsv">Aus CSV-Datei</button><button id="lockNow">Sperren</button><button id="addLogin">Neu</button><button id="store">Erweiterungen suchen</button><button id="clearHistory">Verlauf löschen</button></footer>
 </section>
 <script src="bird.js"></script>
 <script src="antics.js"></script>

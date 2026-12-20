@@ -6,6 +6,7 @@ mod control;
 mod downloads;
 mod extensions;
 mod history;
+mod logins;
 mod network;
 mod permissions;
 mod printing;
@@ -14,6 +15,7 @@ mod settings;
 mod shell;
 mod state;
 mod updates;
+mod vault;
 
 use cef::*;
 

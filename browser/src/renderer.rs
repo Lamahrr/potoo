@@ -1,13 +1,18 @@
 //! Runs scriptlets and hides ad elements. Runs in the sandboxed page processes.
 
-use crate::{shell, state};
+use crate::{logins, shell, state};
 use cef::*;
-use std::{collections::HashSet, sync::Arc};
+use std::{cell::RefCell, collections::HashSet, sync::Arc};
 
 /// Message from the browser process with the current list of sites that have shields off.
 pub const OFF_SITES_MESSAGE: &str = "potoo-off-sites";
 /// The same list as a command line switch, for newly started processes.
 pub const OFF_SITES_SWITCH: &str = "potoo-off-sites";
+
+thread_local! {
+    /// What login.js returned for each page and frame: the function that fills its form.
+    static FILL: RefCell<Vec<(String, V8Context, V8Value)>> = const { RefCell::new(Vec::new()) };
+}
 
 wrap_render_process_handler! {
     pub struct PotooRenderProcessHandler;
@@ -22,11 +27,15 @@ wrap_render_process_handler! {
         fn on_process_message_received(
             &self,
             _browser: Option<&mut Browser>,
-            _frame: Option<&mut Frame>,
+            frame: Option<&mut Frame>,
             _source_process: ProcessId,
             message: Option<&mut ProcessMessage>,
         ) -> ::std::os::raw::c_int {
             let Some(message) = message else { return 0 };
+            if CefString::from(&message.name()).to_string() == logins::FILL_MESSAGE {
+                fill(frame, message);
+                return 1;
+            }
             if CefString::from(&message.name()).to_string() != OFF_SITES_MESSAGE {
                 return 0;
             }
@@ -48,7 +57,71 @@ wrap_render_process_handler! {
                 connect_shell(frame, context);
                 return;
             }
+            find_logins(frame, context);
             protect(frame, context);
+        }
+
+        fn on_context_released(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            context: Option<&mut V8Context>,
+        ) {
+            let Some(context) = context else { return };
+            // Dropped after the list is free again.
+            let _gone: Vec<_> = FILL.with_borrow_mut(|list| list.extract_if(.., |(_, other, _)| other.is_same(Some(context)) != 0).collect());
+        }
+    }
+}
+
+fn find_logins(frame: &Frame, context: &V8Context) -> Option<()> {
+    if !state::new_look() || !CefString::from(&frame.url()).to_string().starts_with("http") {
+        return None;
+    }
+    let start = eval(context, include_str!("login.js"))?;
+    let tell = v8_value_create_function(Some(&"tell".into()), Some(&mut TellHandler::new(frame.clone())));
+    let fill = start.execute_function(None, Some(&[tell]))?;
+    let id = CefString::from(&frame.identifier()).to_string();
+    FILL.with_borrow_mut(|list| list.push((id, context.clone(), fill)));
+    Some(())
+}
+
+fn fill(frame: Option<&mut Frame>, message: &ProcessMessage) -> Option<()> {
+    let id = CefString::from(&frame?.identifier()).to_string();
+    let (mut context, function) =
+        FILL.with_borrow(|list| list.iter().rfind(|(other, ..)| *other == id).map(|(_, context, fill)| (context.clone(), fill.clone())))?;
+    let list = message.argument_list()?;
+    context.enter();
+    let text = |at: usize| v8_value_create_string(Some(&CefString::from(&list.string(at))));
+    let arguments = [text(0), text(1), v8_value_create_bool(list.bool(2))];
+    function.execute_function_with_context(Some(&mut context), None, Some(&arguments));
+    context.exit();
+    Some(())
+}
+
+wrap_v8_handler! {
+    // `(kind, user, password)`, see login.js
+    struct TellHandler {
+        frame: Frame,
+    }
+
+    impl V8Handler {
+        fn execute(
+            &self,
+            _name: Option<&CefString>,
+            _object: Option<&mut V8Value>,
+            arguments: Option<&[Option<V8Value>]>,
+            _retval: Option<&mut Option<V8Value>>,
+            _exception: Option<&mut CefString>,
+        ) -> ::std::os::raw::c_int {
+            let Some(mut message) = process_message_create(Some(&logins::FOUND_MESSAGE.into())) else { return 0 };
+            if let Some(list) = message.argument_list() {
+                for (at, value) in arguments.unwrap_or_default().iter().flatten().take(3).enumerate() {
+                    list.set_string(at, Some(&value.string().as_str().into()));
+                }
+            }
+            self.frame.send_process_message(ProcessId::BROWSER, Some(&mut message));
+            1
         }
     }
 }

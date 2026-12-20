@@ -3,7 +3,7 @@
 # The parts run at the same time; name some to run only those: tools/test-neu.sh suche
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p target/shots
-[ $# = 0 ] && set -- fenster fragen suche bibliothek komfort vogel
+[ $# = 0 ] && set -- fenster fragen suche bibliothek komfort vogel anmelden
 
 part() {
     local name=$1 number=$2 data=$PWD/target/testneu-$1 log=target/test-neu-$1 screen browser tests result
@@ -11,11 +11,24 @@ part() {
     rm -rf "$data"; mkdir -p "$data/config" "$data/home" "$data/Downloads" "$data/potoo-browser-neu/shields"
     cp -r target/smoke/engine.dat target/smoke/lists "$data/potoo-browser-neu/shields/"
     echo "XDG_DOWNLOAD_DIR=\"$data/Downloads\"" > "$data/config/user-dirs.dirs"
+    if [ "$name" = anmelden ]; then
+        # Brave with one password of the common key ("Tagschläfer-42") and one from a keyring
+        python3 - "$data/home/.config/BraveSoftware/Brave-Browser/Default" <<'END'
+import os, sqlite3, subprocess, sys
+os.makedirs(sys.argv[1])
+word = subprocess.run(['openssl', 'enc', '-aes-128-cbc', '-K', 'fd621fe5a2b402539dfa147ca9272778', '-iv', '20' * 16], input='Tagschläfer-42'.encode(), capture_output=True, check=True).stdout
+with sqlite3.connect(sys.argv[1] + '/Login Data') as db:
+    db.execute('CREATE TABLE logins (signon_realm, username_value, password_value BLOB, blacklisted_by_user, scheme)')
+    db.executemany('INSERT INTO logins VALUES (?, ?, ?, ?, 0)', [('https://brave.example/', 'brave@example.org', b'v10' + word, 0), ('https://zu.example/', 'zu', b'v11' + word, 0), ('https://nie.example/', '', b'', 1)])
+END
+    fi
     distrobox enter browserdev -- sh -c "Xvfb $display -screen 0 1280x820x24 >/dev/null 2>&1 & echo \$! > $log.pid; DISPLAY=$display openbox >/dev/null 2>&1 & wait" & screen=$!
     sleep 2
     # Stands in for the programs of the system and writes down what it should open.
     mkdir -p "$data/bin"; printf '#!/bin/sh\necho "$1" >> "%s/opened"\n' "$data" > "$data/bin/xdg-open"; chmod +x "$data/bin/xdg-open"
-    local start=(env -u WAYLAND_DISPLAY PATH="$data/bin:$PATH" DISPLAY="$display" HOME="$data/home" XDG_CONFIG_HOME="$data/config" XDG_DATA_HOME="$data" XDG_CACHE_HOME="$data/cache" POTOO_DEBUG=1
+    local bus bus_pid notes; exec {bus_out}< <(exec dbus-daemon --config-file=tools/stiller-bus.conf --nofork --print-address=1); bus_pid=$!
+    read -r bus <&"$bus_out"; DBUS_SESSION_BUS_ADDRESS=$bus python3 tools/meldungen.py > "$data/notifications" & notes=$!
+    local start=(env -u WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS="$bus" PATH="$data/bin:$PATH" DISPLAY="$display" HOME="$data/home" XDG_CONFIG_HOME="$data/config" XDG_DATA_HOME="$data" XDG_CACHE_HOME="$data/cache" POTOO_DEBUG=1
         dist/potoo-browser --neu --ozone-platform=x11)
     "${start[@]}" --remote-debugging-port=$port --host-resolver-rules='MAP *.example 127.0.0.1' \
         --use-fake-device-for-media-stream --unsafely-treat-insecure-origin-as-secure=http://potoo-test.example:$((port + 1)) > "$log.log" 2>&1 & browser=$!
@@ -47,6 +60,7 @@ part() {
         kill $browser; wait $browser
         if [ -e "$data/potoo-browser-neu/clear-sites" ] || [ -e "$data/potoo-browser-neu/profile/Default/Local Storage/leveldb/LOCK.alt" ]; then echo "FAILED site data was not deleted"; result=1; fi
     fi
+    kill $notes $bus_pid
     grep -E 'potoo:|panick|FATAL' "$log.log"
     distrobox enter browserdev -- sh -c "kill \$(cat $log.pid); rm $log.pid"; wait $screen
     return $result

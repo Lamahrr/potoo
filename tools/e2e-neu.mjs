@@ -21,6 +21,15 @@ pages['/rahmen'] = `<title>Rahmen</title><iframe allow="camera" src="${site}/kam
 pages['/kamera'] = `<title>Kamera</title><script>navigator.mediaDevices.getUserMedia({ video: true }).then(() => parent.postMessage('ja', '*'), () => parent.postMessage('nein', '*'))</script>`;
 pages['/links'] = `<title>Links</title><style>body { margin: 0 } a { display: block; height: 90px; border-bottom: 1px solid }</style><a href="/ziel">Ziel</a><a href="mailto:a@example.org">Mail</a><a href="steam://run/1">Spiel</a>`;
 for (const name of ['Ziel', 'Geheim', 'Eins', 'Zwei']) pages[`/${name.toLowerCase()}`] = `<title>${name}</title><h1>${name}</h1>`;
+// Signing in: 'richtig…' works, everything else shows the form again.
+const form = (fields, next) => `<form onsubmit="event.preventDefault(); ${next}">${fields}<button>Weiter</button></form>`;
+const USER = '<input name="user" autocomplete="username">', WORD = '<input type="password" name="word">';
+pages['/konto'] = `<title>Konto</title><script>let typed = ''; addEventListener('input', () => typed = [...document.querySelectorAll('input')].map(i => i.value).join('|'));</script>${form(USER + WORD, "location = document.querySelector('[type=password]').value.startsWith('richtig') ? '/eins' : '/konto?falsch'")}`;
+pages['/schritt1'] = `<title>Schritt 1</title>${form(USER, "location = '/schritt2'")}`;
+pages['/schritt2'] = `<title>Schritt 2</title>${form(WORD, "location = '/eins'")}`;
+pages['/neu'] = `<title>Neu</title>${form(USER + WORD.replace('>', ' autocomplete="new-password">') + WORD.replace('>', ' autocomplete="new-password">'), "this.remove()")}`;
+pages['/login-spaet'] = `<title>Spät</title><x-form></x-form><script>const root = document.querySelector('x-form').attachShadow({ mode: 'open' }); const zeig = () => root.innerHTML = '${form(USER + WORD, '').replaceAll("'", '')}';</script>`;
+pages['/einbetten'] = '<title>Einbetten</title><script>document.write(`<iframe width=600 height=300 src="${decodeURIComponent(location.search.slice(1))}"></iframe>`)</script>';
 const server = http.createServer((request, response) => {
     const path = request.url.split('?')[0];
     if (path === '/langsam') { response.setHeader('content-type', 'text/html'); response.write('<title>Langsam</title>Langsam'); return setTimeout(() => response.end(), 1500); }
@@ -81,7 +90,8 @@ async function test(name, run) {
 }
 const equal = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} is not ${JSON.stringify(b)}`); };
 
-await until('shell', async () => (await list()).some(t => t.url.startsWith('potoo:')));
+// Refuses connections until it has started.
+await until('shell', async () => (await list().catch(() => [])).some(t => t.url.startsWith('potoo:')));
 await sleep(1000);
 await act({ action: 'go', url: `${site}/`, newTab: true });
 await until('start page', async () => (await state()).tabs.some(t => t.title === 'Start'));
@@ -206,7 +216,9 @@ await test('notifications: allow', async () => {
     equal(await asked(), `${here} möchte dir Benachrichtigungen schicken`);
     await reply('allow'); await answered('granted');
     await page(`answer = ''; { const n = new Notification('Hallo'); n.onshow = () => answer = 'gezeigt'; n.onerror = () => answer = 'Fehler'; } 0`);
-    await sleep(1000); console.log('       notification:', await page('answer') || 'no reply');
+    await answered('gezeigt');
+    const { app, icon } = JSON.parse(fs.readFileSync(`${data}/notifications`, 'utf8').trim().split('\n').at(-1));
+    equal(app, 'Potoo'); fs.copyFileSync(icon.replace('file://', ''), `${shots}/neu-13-meldung.png`);
 });
 await test('menu resets the answers', async () => {
     execFileSync('xdotool', ['mousemove', '700', '600', 'click', '3']); await sleep(600); picture('12-menue');
@@ -598,6 +610,99 @@ await test('switched off, it only sits there', async () => {
     await shell(`$('query').value = ''; 0`); type(`potoo-test.example:${sitePort}/ziel`); await sleep(400); key('Return'); await sleep(100); equal(await shell('flight.running'), false);
     await until('page', async () => await visible('/ziel') === 'visible', 3000);
 });
+}
+if (part === 'anmelden') {
+const x = (...args) => execFileSync('xdotool', args.map(String)), key = name => x('key', name), type = words => x('type', words);
+const at = path => url => url.startsWith(`${site}${path}`);
+const go = async path => { await act({ action: 'go', url: site + path }); await until('page ' + path, async () => await evaluate(at(path), 'document.readyState') === 'complete'); await sleep(700); };
+const asks = async () => { const s = await state(); return s.tabs.find(t => t.id === s.active)?.question; };
+const waits = kind => until(`question ${kind}`, async () => { const q = await asks(); return (q?.login ?? null) === kind && (q ?? true); }, 4000);
+const answer = (what, who) => shell(`${who === undefined ? '' : `$('who').value = ${who};`} document.querySelector('#ask [data-answer=${what}]').click(); 0`);
+const values = path => evaluate(at(path), `JSON.stringify([...document.querySelectorAll('input')].map(i => i.value))`);
+const fill = (path, user, word) => evaluate(at(path), `document.querySelector('[name=user]').value = '${user}'; document.querySelector('[type=password]').value = '${word}'; document.querySelector('button').click(); 0`);
+const file = () => fs.readFileSync(`${data}/potoo-browser-neu/passwords.json`, 'utf8');
+const vault = () => shell(`new Promise(r => { const old = shell.passwords; shell.passwords = (q, d) => { shell.passwords = old; r(d); }; send('passwords', { query: '' }); }).then(d => { window.vaultData = d; }); 0`).then(() => sleep(250)).then(() => shell('JSON.stringify(window.vaultData)')).then(JSON.parse);
+
+await test('asks after signing in, not after a wrong password', async () => {
+    await go('/konto'); equal(await asks(), null);
+    await fill('/konto', 'mia', 'falsch'); await sleep(1200); equal(await asks(), null);
+    await fill('/konto', 'mia', 'richtig-1'); const q = await waits('save'); equal([q.users, q.site], [['mia'], `http://potoo-test.example:${sitePort}`]);
+    picture('50-merken'); equal(fs.existsSync(`${data}/potoo-browser-neu/passwords.json`), false);
+    await answer('allow'); await waits(null);
+    if (/mia|richtig/.test(file())) throw new Error('not encrypted');
+    for (const name of ['passwords.json', 'passwords.key']) equal((fs.statSync(`${data}/potoo-browser-neu/${name}`).mode & 0o777).toString(8), '600');
+});
+await test('fills only after the click, and the page accepts it', async () => {
+    await go('/konto'); const q = await waits('fill'); equal(q.users, ['mia']); equal(await values('/konto'), '["",""]'); picture('51-ausfuellen');
+    await answer('allow'); await sleep(400); equal(await values('/konto'), '["mia","richtig-1"]'); equal(await evaluate(at('/konto'), 'typed'), 'mia|richtig-1'); await waits(null);
+    await evaluate(at('/konto'), `document.querySelector('button').click(); 0`); await sleep(1300); equal(await asks(), null);
+});
+await test('waving it away, and Ctrl+Shift+L', async () => {
+    await go('/konto'); await waits('fill'); await answer('later'); await waits(null); await sleep(2300); equal(await asks(), null);
+    key('ctrl+shift+l'); await waits('fill');
+});
+await test('a changed password, a second account, choosing it', async () => {
+    await go('/konto'); await fill('/konto', 'mia', 'richtig-2'); await waits('change'); await answer('allow'); await waits(null);
+    await go('/konto'); await fill('/konto', 'tom', 'richtig-3'); await waits('save'); await answer('allow'); await waits(null);
+    await go('/konto'); const q = await waits('fill'); equal(q.users.toSorted(), ['mia', 'tom']); picture('52-zwei');
+    await answer('allow', q.users.indexOf('mia')); await sleep(400); equal(await values('/konto'), '["mia","richtig-2"]');
+});
+await test('two steps: one question is enough', async () => {
+    await go('/schritt1'); await waits('fill'); await answer('allow', 0); await sleep(400); const [user] = JSON.parse(await values('/schritt1'));
+    await evaluate(at('/schritt1'), `document.querySelector('button').click(); 0`); await sleep(1500); equal(JSON.parse(await values('/schritt2')), [user === 'mia' ? 'richtig-2' : 'richtig-3']);
+});
+await test('a form that appears later and in a shadow root', async () => {
+    await go('/login-spaet'); equal(await asks(), null); await evaluate(at('/login-spaet'), 'zeig(); 0'); await waits('fill'); await answer('allow', 0); await sleep(400);
+    equal(await evaluate(at('/login-spaet'), `!!document.querySelector('x-form').shadowRoot.querySelector('[type=password]').value`), true);
+});
+await test('never to other sites, also not when embedded', async () => {
+    await act({ action: 'go', url: `http://andere.example:${sitePort}/konto` }); await sleep(1500); equal(await asks(), null);
+    await act({ action: 'go', url: `http://andere.example:${sitePort}/einbetten?${encodeURIComponent(site + '/konto')}` }); await sleep(1800); equal(await asks(), null);
+});
+await test('a new account: makes up a password and keeps it', async () => {
+    await act({ action: 'go', url: `http://andere.example:${sitePort}/neu` }); await sleep(1500); await waits('invent'); picture('53-ausdenken'); await answer('allow'); await sleep(400);
+    const there = url => url.startsWith(`http://andere.example:${sitePort}`), [, one, two] = JSON.parse(await evaluate(there, `JSON.stringify([...document.querySelectorAll('input')].map(i => i.value))`));
+    if (!/^(\w{4}-){3}\w{4}$/.test(one) || one !== two) throw new Error(`${one} ${two}`);
+    await evaluate(there, `document.querySelector('[name=user]').value = 'neu@example.org'; document.querySelector('button').click(); 0`);
+    const q = await waits('save'); equal(q.users, ['neu@example.org']); await answer('allow'); await waits(null);
+});
+await test('"never" is kept, private tabs save nothing', async () => {
+    await act({ action: 'go', url: `http://dritte.example:${sitePort}/konto` }); await sleep(1500);
+    const there = url => url.startsWith(`http://dritte.example:${sitePort}`), sign = () => evaluate(there, `document.querySelector('[name=user]').value = 'a'; document.querySelector('[type=password]').value = 'richtig'; document.querySelector('button').click(); 0`);
+    await sign(); await waits('save'); await answer('deny'); await waits(null);
+    await act({ action: 'go', url: `http://dritte.example:${sitePort}/konto` }); await sleep(1500); await sign(); await sleep(1300); equal(await asks(), null);
+    await act({ action: 'go', url: `http://vierte.example:${sitePort}/konto`, newTab: true, private: true }); await sleep(1800);
+    await evaluate(url => url.startsWith(`http://vierte.example:${sitePort}`), `document.querySelector('[name=user]').value = 'a'; document.querySelector('[type=password]').value = 'richtig'; document.querySelector('button').click(); 0`);
+    await sleep(1300); equal(await asks(), null); await act({ action: 'closeTab', id: (await state()).active }); await sleep(400);
+    const saved = await vault(); equal([saved.count, saved.never, JSON.stringify(saved).includes('richtig')], [3, ['dritte.example'], false]);
+});
+await test('the page with the passwords', async () => {
+    await act({ action: 'openSettings' }); await sleep(400); await shell(`document.querySelector('[data-view=passwords]').click(); 0`); await sleep(500);
+    equal(await shell(`[...document.querySelectorAll('.secretRow small')].map(e => e.textContent).join()`), 'neu@example.org,mia,tom');
+    await shell(`[...document.querySelectorAll('.secretRow')][1].querySelector('.show').click(); 0`); await sleep(300); equal(await shell(`[...document.querySelectorAll('.secretRow')][1].querySelector('code').textContent`), 'richtig-2'); picture('54-passwoerter');
+    await shell(`$('addLogin').click(); 0`); await sleep(200); type('www.beispiel.example/anmelden'); key('Tab'); type('ina'); key('Tab'); type('geheim123'); await sleep(200); picture('55-neu'); key('Return'); await sleep(500);
+    const saved = await vault(); equal(saved.list.some(l => l.origin === 'https://www.beispiel.example' && l.user === 'ina'), true);
+    await shell(`$('filter').value = 'ina'; $('filter').dispatchEvent(new Event('input')); 0`); await sleep(300); equal(await shell(`document.querySelectorAll('.secretRow').length`), 1);
+    for (let i = 0; i < 2; i++) await shell(`document.querySelector('.secretRow .mini:last-child').click(); 0`); await sleep(400); equal((await vault()).count, 3);
+    await shell(`$('filter').value = ''; $('filter').dispatchEvent(new Event('input')); 0`); await sleep(300);
+});
+await test('taking them over from Brave', async () => {
+    await shell(`$('importBrave').click(); 0`); await sleep(500); equal(await shell(`$('note').textContent`), 'Ein Passwort übernommen. Eins liegt im Passwortspeicher des Systems: In Brave exportieren, dann „Aus CSV-Datei“.');
+    await shell(`[...document.querySelectorAll('.secretRow')].find(r => r.textContent.includes('brave@')).querySelector('.show').click(); 0`); await sleep(300);
+    equal(await shell(`[...document.querySelectorAll('.secretRow')].find(r => r.textContent.includes('brave@')).querySelector('code').textContent`), 'Tagschläfer-42');
+    equal(fs.existsSync(`${data}/potoo-browser-neu/brave-logins.tmp`), false);
+});
+await test('master password: set, lock, wrong, right, remove', async () => {
+    const set = (...words) => shell(`(f => { [...f.querySelectorAll('input')].forEach((e, i) => e.value = ${JSON.stringify(words)}[i]); f.requestSubmit(); })(document.querySelector('.master')); 0`);
+    await set('kurz', 'kurz'); await sleep(200); equal((await vault()).master, false);
+    await set('langes wort', 'langes wort'); await sleep(1200); equal((await vault()).master, true); equal(fs.existsSync(`${data}/potoo-browser-neu/passwords.key`), false);
+    await shell(`$('lockNow').click(); 0`); await sleep(400); equal((await vault()).state, 'locked'); picture('56-gesperrt');
+    await act({ action: 'go', url: `${site}/konto` }); await shell('closeLibrary(); 0'); await sleep(1500); await waits('locked'); await answer('allow'); await sleep(600);
+    type('falsch'); key('Return'); await sleep(1200); equal((await vault()).state, 'locked'); key('ctrl+a'); type('langes wort'); key('Return'); await sleep(1200); equal((await vault()).state, 'open');
+    await set('falsch', '', ''); await sleep(1200); equal((await vault()).master, true); await set('langes wort', '', ''); await sleep(1200); equal((await vault()).master, false); equal((await vault()).count, 4);
+    await shell('closeLibrary(); 0'); await waits('fill');
+});
+fs.writeFileSync(`${data}/expected`, JSON.stringify((await vault()).count));
 }
 console.log(failed ? `${failed} FAILED` : 'ALL OK');
 process.exit(failed ? 1 : 0);

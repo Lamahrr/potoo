@@ -4,7 +4,7 @@
 //! Everything here runs on the UI thread. CEF may call back into this module while it handles a
 //! call, so `SHELL` must never be locked during calls that change views.
 
-use crate::{app, bookmarks, downloads, extensions, history, network, permissions, printing, settings, state, updates};
+use crate::{app, bookmarks, downloads, extensions, history, logins, network, permissions, printing, settings, state, updates, vault};
 use cef::*;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -919,7 +919,7 @@ pub fn render() {
                     "asleep": tab.asleep,
                     "offline": tab.offline,
                     "insecure": insecure(&tab.url),
-                    "question": tab.browser.as_ref().and_then(|tab| permissions::describe(tab.identifier())),
+                    "question": tab.browser.as_ref().and_then(|tab| permissions::describe(tab.identifier()).or_else(|| logins::describe(tab.identifier()))),
                 })
             })
             .collect();
@@ -1162,6 +1162,53 @@ fn act(message: &Value) -> Option<()> {
                 tab.view.request_focus();
             }
         }
+        "login" => {
+            logins::answer(id, message["answer"].as_str()?, message["chosen"].as_u64().unwrap_or_default() as usize);
+            render();
+            if let Some(tab) = active_tab().filter(|_| with(|shell| shell.covered) == Some(false)) {
+                tab.view.request_focus();
+            }
+        }
+        "passwords" => send_passwords(message["query"].as_str()?),
+        "password" => {
+            let (origin, user) = (message["origin"].as_str()?, message["user"].as_str()?);
+            match message["command"].as_str()? {
+                "show" => run(&format!("shell.password({}, {}, {})", json!(origin), json!(user), json!(vault::password(origin, user)))),
+                "copy" => copy_secret(&vault::password(origin, user)?),
+                "copyUser" => copy(user),
+                "remove" => vault::remove(origin, user),
+                "save" => {
+                    let origin = vault::origin_of(origin).or_else(|| vault::origin_of(&format!("https://{origin}")));
+                    let saved = origin.is_some_and(|origin| vault::save_login(&origin, user, message["password"].as_str().unwrap_or_default()));
+                    run(&format!("shell.saved({saved})"));
+                }
+                "allowAgain" => vault::allow_again(origin),
+                _ => {}
+            }
+        }
+        "inventPassword" => run(&format!("shell.invented({})", json!(vault::invent()))),
+        // Deriving the key takes a moment on purpose.
+        "unlock" => {
+            let master = message["master"].as_str()?.to_owned();
+            in_background(move || format!("shell.unlocked({})", vault::unlock(&master)));
+        }
+        "lock" => vault::lock(),
+        "setMaster" => {
+            let (old, new) = (message["old"].as_str()?.to_owned(), message["new"].as_str()?.to_owned());
+            in_background(move || format!("shell.masterSet({}, {})", vault::set_master(&old, &new), !new.is_empty()));
+        }
+        "importPasswords" => run(&format!("shell.passwordsImported({})", json!(vault::import_brave()))),
+        "importCsv" => {
+            let host = with(|shell| shell.view.clone())?.browser()?.host()?;
+            let mut kinds = CefStringList::new();
+            kinds.append(".csv");
+            host.run_file_dialog(FileDialogMode::OPEN, Some(&"Passwörter übernehmen".into()), None, Some(&mut kinds), Some(&mut ReadCsv::new()));
+        }
+        "exportCsv" => {
+            let path = downloads::folder().join("Passwörter.csv");
+            let done = vault::export_csv(&path);
+            run(&format!("shell.exported({}, {done})", json!(path.to_string_lossy())));
+        }
         "bookmark" => toggle_bookmark()?,
         "library" => {
             let query = message["query"].as_str()?;
@@ -1237,6 +1284,39 @@ fn toggle_bookmark() -> Option<()> {
     bookmarks::toggle(&tab.url, &tab.title);
     render();
     Some(())
+}
+
+fn send_passwords(query: &str) {
+    run(&format!("shell.passwords({}, {})", json!(query), vault::describe(query)));
+}
+
+pub fn open_passwords() {
+    open_library("passwords");
+}
+
+/// Tells the clipboard history not to keep it, which a page cannot do.
+fn copy_secret(secret: &str) {
+    use std::{io::Write as _, process::{Command, Stdio}};
+    let program = Command::new("wl-copy").arg("--sensitive").stdin(Stdio::piped()).stderr(Stdio::null()).spawn();
+    let copied = program.and_then(|mut program| {
+        // Closed again at the end of this line, or wl-copy would wait for more.
+        program.stdin.take().map(|mut input| input.write_all(secret.as_bytes())).transpose()?;
+        program.wait()
+    });
+    if !copied.is_ok_and(|status| status.success()) {
+        copy(secret);
+    }
+}
+
+wrap_run_file_dialog_callback! {
+    struct ReadCsv;
+
+    impl RunFileDialogCallback {
+        fn on_file_dialog_dismissed(&self, file_paths: Option<&mut CefStringList>) {
+            let Some(path) = file_paths.and_then(|paths| std::mem::take(paths).into_iter().next()) else { return };
+            run(&format!("shell.csvImported({})", json!(vault::import_csv(path.as_ref()))));
+        }
+    }
 }
 
 fn open_library(view: &str) {
@@ -1324,6 +1404,12 @@ fn shortcut(event: &KeyEvent) -> bool {
     };
     match (ctrl, shift, alt, letter) {
         (true, false, false, b'L') => edit_address(),
+        (true, true, false, b'L') => {
+            if let Some(browser) = active_browser() {
+                logins::ask_again(browser.identifier());
+                render();
+            }
+        }
         (true, false, false, b'T' | b'N') => open_search("", true, false),
         (true, true, false, b'N') => open_search("", true, true),
         (true, false, false, 0xBC) => open_library("settings"),
@@ -1477,11 +1563,19 @@ wrap_client! {
         fn on_process_message_received(
             &self,
             browser: Option<&mut Browser>,
-            _frame: Option<&mut Frame>,
+            frame: Option<&mut Frame>,
             _source_process: ProcessId,
             message: Option<&mut ProcessMessage>,
         ) -> ::std::os::raw::c_int {
             let Some(message) = message else { return 0 };
+            if text(&message.name()) == logins::FOUND_MESSAGE {
+                let (Some(browser), Some(frame)) = (browser, frame) else { return 1 };
+                if let Some(id) = tab_of(Some(browser)) {
+                    let private = with(|shell| shell.tabs.iter().any(|tab| tab.id == id && tab.private));
+                    logins::heard(browser, frame, private == Some(true), message);
+                }
+                return 1;
+            }
             if text(&message.name()) != MESSAGE || !is_shell(browser.as_deref()) {
                 return 0;
             }
@@ -1593,6 +1687,7 @@ wrap_life_span_handler! {
         fn on_before_close(&self, browser: Option<&mut Browser>) {
             if let Some(browser) = &browser {
                 permissions::forget(browser.identifier());
+                logins::forget(browser.identifier());
             }
             app::browser_closed(browser);
         }
@@ -1679,6 +1774,7 @@ wrap_load_handler! {
         ) {
             let Some(browser) = browser.filter(|_| frame.is_some_and(|frame| frame.is_main() != 0)) else { return };
             permissions::forget(browser.identifier());
+            logins::new_page(browser.identifier());
             if let Some(tab) = tab_of(Some(browser)) {
                 run(&format!("globalThis.shell?.pageChanged({tab})"));
                 render();

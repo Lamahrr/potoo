@@ -118,7 +118,7 @@ fn file_url(path: &Path) -> String {
 }
 
 /// The user's download folder.
-fn folder() -> PathBuf {
+pub fn folder() -> PathBuf {
     let output = Command::new("xdg-user-dir").arg("DOWNLOAD").output();
     let path = output.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned()).unwrap_or_default();
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
