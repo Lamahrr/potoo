@@ -36,6 +36,9 @@ const shell = globalThis.shell = {
         $('mark').disabled = !tab?.site;
         $('mark').ariaPressed = String(!!tab?.marked);
         $('mark').title = tab?.marked ? 'Lesezeichen entfernen (Strg+D)' : 'Lesezeichen setzen (Strg+D)';
+        $('mini').hidden = !tab?.video;
+        $('mini').ariaPressed = String(tab?.video === 'mini');
+        $('mini').title = tab?.video === 'mini' ? 'Video zurückholen (Alt+P)' : 'Video im Mini-Fenster (Alt+P)';
         document.body.classList.toggle('calm', !state.antics);
         renderTabs();
         const shield = $('shield');
@@ -222,13 +225,24 @@ let position = 0, firstStep, question = null;
 function renderHeader(next = state.tabs.find(tab => tab.id === state.active)?.question) {
     // It arrives again every two seconds, which must not close an open list of accounts.
     const same = JSON.stringify(next ?? null) === JSON.stringify(question);
+    const before = question?.count ?? 0;
     question = next ?? null;
     $('ask').hidden = !question;
     $('find').hidden = !!question || finding === null;
     $('place').hidden = !!question || finding !== null;
     if (!question || same) return;
-    $('ask').querySelector('bdi').textContent = question.site;
-    const [deny, allow] = $('ask').querySelectorAll('button'), { login, users } = question;
+    const [deny, allow, later] = $('ask').querySelectorAll('button'), { login, users, pick, count } = question;
+    $('ask').querySelector('bdi').textContent = pick ? 'Klick an, was weg soll' : question.site;
+    later.hidden = !!pick;
+    if (pick) {
+        $('who').hidden = true;
+        deny.hidden = !count;
+        deny.textContent = 'Rückgängig'; allow.textContent = 'Fertig';
+        $('wish').lastElementChild.textContent = count ? ` · ${count} ausgeblendet` : '';
+        $('wish').title = 'Pfeil hoch: größeres Stück, Pfeil runter: kleineres, Rücktaste: rückgängig, Esc: fertig';
+        if (count > before && state.antics) hunt(corner, 1);
+        return;
+    }
     deny.hidden = !!login && login !== 'save';
     $('who').hidden = login !== 'fill' || users.length < 2;
     deny.textContent = login ? 'Nie' : 'Ablehnen';
@@ -249,7 +263,8 @@ function renderHeader(next = state.tabs.find(tab => tab.id === state.active)?.qu
 }
 $('ask').addEventListener('click', event => {
     const answer = event.target.closest('button')?.dataset.answer;
-    if (answer && question?.login) send('login', { id: question.id, answer, chosen: Number($('who').value) || 0 });
+    if (answer && question?.pick) send('picked', { answer });
+    else if (answer && question?.login) send('login', { id: question.id, answer, chosen: Number($('who').value) || 0 });
     else if (answer && question) send('answer', { id: question.id, answer });
 });
 function search(forward = true, next = false) {
@@ -356,7 +371,7 @@ function renderTabs() {
         row.classList.toggle('loading', tab.loading);
         if (row !== brooding) brood(row, tab.loading && state.antics);
         row.classList.toggle('live', !!tab.live);
-        row.classList.toggle('asks', !!tab.question && !['fill', 'invent', 'locked'].includes(tab.question.login));
+        row.classList.toggle('asks', !!tab.question && !tab.question.pick && !['fill', 'invent', 'locked'].includes(tab.question.login));
         row.title = tab.live;
         row.ariaSelected = String(tab.id === state.active);
         row.children[1].textContent = name;
@@ -850,9 +865,9 @@ function about() {
 }
 const KEYS = [['Strg+T', 'Neuer Tab'], ['Strg+Umschalt+N', 'Privater Tab'], ['Strg+L', 'Suchen oder Adresse eingeben'], ['Strg+W', 'Tab schließen'],
     ['Strg+Umschalt+T', 'Geschlossenen Tab wieder öffnen'], ['Strg+Tab', 'Nächster Tab'], ['Strg+1 bis 9', 'Zu diesem Tab'], ['Strg+F', 'Auf der Seite suchen'],
-    ['Strg+Umschalt+L', 'Anmeldedaten noch einmal anbieten'], ['Strg+D', 'Lesezeichen setzen'], ['Strg+Umschalt+O', 'Lesezeichen zeigen'], ['Strg+H', 'Verlauf'], ['Strg+P', 'Drucken'],
+    ['Strg+Umschalt+L', 'Anmeldedaten noch einmal anbieten'], ['Alt+X', 'Etwas auf der Seite ausblenden'], ['Alt+P', 'Video im Mini-Fenster'], ['Strg+D', 'Lesezeichen setzen'], ['Strg+Umschalt+O', 'Lesezeichen zeigen'], ['Strg+H', 'Verlauf'], ['Strg+P', 'Drucken'],
     ['Strg+Plus / Minus / 0', 'Größer, kleiner, normal'], ['Strg+Umschalt+R', 'Neu laden ohne Zwischenspeicher'], ['F11', 'Vollbild'], ['F12', 'Entwicklerwerkzeuge'], ['Strg+Komma', 'Einstellungen']];
-function renderSettings({ values, engines, sites, update, blocked, lists, chromium, version }) {
+function renderSettings({ values, engines, sites, hidden, update, blocked, lists, chromium, version }) {
     const top = $('pages').scrollTop, focused = [...$('pages').querySelectorAll('button, select')].indexOf(document.activeElement);
     const age = lists === null ? 'noch nie geladen' : lists < 3600 ? 'gerade aktualisiert' : lists < 86400 ? `vor ${Math.round(lists / 3600)} Std. aktualisiert`
         : `vor ${Math.round(lists / 86400)} ${Math.round(lists / 86400) === 1 ? 'Tag' : 'Tagen'} aktualisiert`;
@@ -867,6 +882,7 @@ function renderSettings({ values, engines, sites, update, blocked, lists, chromi
         choice('theme', 'Aussehen', 'Gilt auch für Websites, die beides können', [['system', 'Wie das System'], ['light', 'Hell'], ['dark', 'Dunkel']], values.theme),
         toggle('restore', 'Tabs wiederherstellen', 'Öffnet beim Start die Tabs vom letzten Mal. Sie laden erst, wenn du sie ansiehst', values.restore),
         toggle('askFolder', 'Speicherort erfragen', 'Fragt bei jedem Download, wohin er soll', values.askFolder),
+        toggle('autoMini', 'Videos laufen klein weiter', 'Wechselst du den Tab, während ein Video mit Ton läuft, wandert es ins Mini-Fenster', values.autoMini),
         standard,
         make('h2', 'Der Vogel'),
         toggle('antics', 'Faxen machen', 'Fängt Werbung, brütet Tabs aus, fliegt mit deiner Suche los. Aus: Er sitzt nur da', values.antics),
@@ -874,6 +890,7 @@ function renderSettings({ values, engines, sites, update, blocked, lists, chromi
         make('h2', 'Werbeblocker und Datenschutz'),
         action('Filterlisten', `${blocked.toLocaleString('de-DE')} Anfragen seit dem Start blockiert, Listen ${age}`, 'Aktualisieren', button => { button.textContent = 'Lädt …'; button.disabled = true; send('updateLists'); }),
         ...sites.map(site => action(site, 'Der Werbeblocker ist hier aus', 'Wieder einschalten', () => send('toggleSite', { site }))),
+        ...hidden.map(([site, count]) => action(site, count === 1 ? 'Eine Sache hast du hier ausgeblendet' : `${count} Sachen hast du hier ausgeblendet`, 'Zurückholen', () => send('showHidden', { site }))),
         toggle('thirdParty', 'Cookies von Drittanbietern', 'Nur nötig, wenn eine Anmeldung sonst nicht klappt', values.thirdParty),
         action('Cookies und Websitedaten', 'Meldet dich auf allen Websites ab. Ein Rest verschwindet erst beim Beenden', 'Löschen', () => { send('clearSites'); $('note').textContent = 'Gelöscht. Offene Seiten merken es beim nächsten Laden.'; }, 'Wirklich überall abmelden?'),
         action('Verlauf', 'Alle besuchten Seiten', 'Löschen', () => { send('clearHistory'); $('note').textContent = 'Verlauf gelöscht.'; }, 'Wirklich löschen?'),
@@ -912,6 +929,7 @@ on('settings', 'openSettings');
 
 // --- The rest ---
 on('mark', 'bookmark');
+on('mini', 'mini');
 on('back', 'back'); on('forward', 'forward'); on('reload', 'reload');
 on('minimize', 'minimize'); on('maximize', 'maximize'); on('close', 'close');
 on('shield', 'shield');

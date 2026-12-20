@@ -3,7 +3,7 @@
 # The parts run at the same time; name some to run only those: tools/test-neu.sh suche
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p target/shots
-[ $# = 0 ] && set -- fenster fragen suche bibliothek komfort vogel anmelden
+[ $# = 0 ] && set -- fenster fragen suche bibliothek komfort vogel anmelden seiten
 
 part() {
     local name=$1 number=$2 data=$PWD/target/testneu-$1 log=target/test-neu-$1 screen browser tests result

@@ -1,6 +1,6 @@
 //! Runs scriptlets and hides ad elements. Runs in the sandboxed page processes.
 
-use crate::{logins, shell, state};
+use crate::{logins, pages, shell, state};
 use cef::*;
 use std::{cell::RefCell, collections::HashSet, sync::Arc};
 
@@ -9,9 +9,14 @@ pub const OFF_SITES_MESSAGE: &str = "potoo-off-sites";
 /// The same list as a command line switch, for newly started processes.
 pub const OFF_SITES_SWITCH: &str = "potoo-off-sites";
 
+/// Each with the frame and page it belongs to.
+type Functions = Vec<(String, V8Context, V8Value)>;
+
 thread_local! {
     /// What login.js returned for each page and frame: the function that fills its form.
-    static FILL: RefCell<Vec<(String, V8Context, V8Value)>> = const { RefCell::new(Vec::new()) };
+    static FILL: RefCell<Functions> = const { RefCell::new(Vec::new()) };
+    /// The same for page.js, which takes `(what, data)`.
+    static PAGE: RefCell<Functions> = const { RefCell::new(Vec::new()) };
 }
 
 wrap_render_process_handler! {
@@ -33,7 +38,15 @@ wrap_render_process_handler! {
         ) -> ::std::os::raw::c_int {
             let Some(message) = message else { return 0 };
             if CefString::from(&message.name()).to_string() == logins::FILL_MESSAGE {
-                fill(frame, message);
+                let Some(list) = message.argument_list() else { return 1 };
+                let text = |at: usize| v8_value_create_string(Some(&CefString::from(&list.string(at))));
+                call(&FILL, frame, &[text(0), text(1), v8_value_create_bool(list.bool(2))]);
+                return 1;
+            }
+            if CefString::from(&message.name()).to_string() == pages::TELL_MESSAGE {
+                let Some(list) = message.argument_list() else { return 1 };
+                let text = |at: usize| v8_value_create_string(Some(&CefString::from(&list.string(at))));
+                call(&PAGE, frame, &[text(0), text(1)]);
                 return 1;
             }
             if CefString::from(&message.name()).to_string() != OFF_SITES_MESSAGE {
@@ -57,7 +70,11 @@ wrap_render_process_handler! {
                 connect_shell(frame, context);
                 return;
             }
-            find_logins(frame, context);
+            let is_page = state::new_look() && CefString::from(&frame.url()).to_string().starts_with("http");
+            if is_page {
+                start(&FILL, frame, context, include_str!("login.js"), logins::FOUND_MESSAGE);
+                start_page(frame, context);
+            }
             protect(frame, context);
         }
 
@@ -69,40 +86,48 @@ wrap_render_process_handler! {
         ) {
             let Some(context) = context else { return };
             // Dropped after the list is free again.
-            let _gone: Vec<_> = FILL.with_borrow_mut(|list| list.extract_if(.., |(_, other, _)| other.is_same(Some(context)) != 0).collect());
+            for functions in [&FILL, &PAGE] {
+                let _gone: Vec<_> = functions.with_borrow_mut(|list| list.extract_if(.., |(_, other, _)| other.is_same(Some(context)) != 0).collect());
+            }
         }
     }
 }
 
-fn find_logins(frame: &Frame, context: &V8Context) -> Option<()> {
-    if !state::new_look() || !CefString::from(&frame.url()).to_string().starts_with("http") {
-        return None;
-    }
-    let start = eval(context, include_str!("login.js"))?;
-    let tell = v8_value_create_function(Some(&"tell".into()), Some(&mut TellHandler::new(frame.clone())));
-    let fill = start.execute_function(None, Some(&[tell]))?;
+/// Runs one of our scripts and keeps the function it returns.
+fn start(functions: &'static std::thread::LocalKey<RefCell<Functions>>, frame: &Frame, context: &V8Context, script: &str, message: &'static str) -> Option<V8Value> {
+    let start = eval(context, script)?;
+    let tell = v8_value_create_function(Some(&"tell".into()), Some(&mut TellHandler::new(frame.clone(), message)));
+    let function = start.execute_function(None, Some(&[tell]))?;
     let id = CefString::from(&frame.identifier()).to_string();
-    FILL.with_borrow_mut(|list| list.push((id, context.clone(), fill)));
+    functions.with_borrow_mut(|list| list.push((id, context.clone(), function.clone())));
+    Some(function)
+}
+
+fn start_page(frame: &Frame, context: &V8Context) -> Option<()> {
+    let function = start(&PAGE, frame, context, include_str!("page.js"), pages::HEARD_MESSAGE)?;
+    let rules = pages::rules(&state::site_of(&CefString::from(&frame.url()).to_string())?);
+    if rules != "[]" {
+        let text = |text: &str| v8_value_create_string(Some(&text.into()));
+        function.execute_function(None, Some(&[text("rules"), text(&rules)]));
+    }
     Some(())
 }
 
-fn fill(frame: Option<&mut Frame>, message: &ProcessMessage) -> Option<()> {
+fn call(functions: &'static std::thread::LocalKey<RefCell<Functions>>, frame: Option<&mut Frame>, arguments: &[Option<V8Value>]) -> Option<()> {
     let id = CefString::from(&frame?.identifier()).to_string();
-    let (mut context, function) =
-        FILL.with_borrow(|list| list.iter().rfind(|(other, ..)| *other == id).map(|(_, context, fill)| (context.clone(), fill.clone())))?;
-    let list = message.argument_list()?;
+    let (mut context, function) = functions
+        .with_borrow(|list| list.iter().rfind(|(other, ..)| *other == id).map(|(_, context, function)| (context.clone(), function.clone())))?;
     context.enter();
-    let text = |at: usize| v8_value_create_string(Some(&CefString::from(&list.string(at))));
-    let arguments = [text(0), text(1), v8_value_create_bool(list.bool(2))];
-    function.execute_function_with_context(Some(&mut context), None, Some(&arguments));
+    function.execute_function_with_context(Some(&mut context), None, Some(arguments));
     context.exit();
     Some(())
 }
 
 wrap_v8_handler! {
-    // `(kind, user, password)`, see login.js
+    // What login.js and page.js call `tell`, with up to three texts
     struct TellHandler {
         frame: Frame,
+        name: &'static str,
     }
 
     impl V8Handler {
@@ -114,7 +139,7 @@ wrap_v8_handler! {
             _retval: Option<&mut Option<V8Value>>,
             _exception: Option<&mut CefString>,
         ) -> ::std::os::raw::c_int {
-            let Some(mut message) = process_message_create(Some(&logins::FOUND_MESSAGE.into())) else { return 0 };
+            let Some(mut message) = process_message_create(Some(&self.name.into())) else { return 0 };
             if let Some(list) = message.argument_list() {
                 for (at, value) in arguments.unwrap_or_default().iter().flatten().take(3).enumerate() {
                     list.set_string(at, Some(&value.string().as_str().into()));

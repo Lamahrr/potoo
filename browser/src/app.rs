@@ -1,6 +1,6 @@
 //! Application setup, windows and the shields entries in the context menu.
 
-use crate::{control, downloads, network, permissions, renderer, settings, shell, state, updates};
+use crate::{control, downloads, network, pages, permissions, renderer, settings, shell, state, updates};
 use cef::*;
 use std::sync::{
     Mutex,
@@ -20,6 +20,9 @@ const MENU_RESET: i32 = MENU_TOGGLE + 5;
 const MENU_OPEN_PRIVATE: i32 = MENU_TOGGLE + 6;
 const MENU_COPY_LINK: i32 = MENU_TOGGLE + 7;
 const MENU_SEARCH: i32 = MENU_TOGGLE + 8;
+const MENU_PICK: i32 = MENU_TOGGLE + 9;
+const MENU_SHOW_ALL: i32 = MENU_TOGGLE + 10;
+const MENU_MINI: i32 = MENU_TOGGLE + 11;
 
 /// The start page and toolbar button. Follows from the "key" in ui/manifest.json.
 pub const UI_EXTENSION: &str = "ojkpnfmpolfbblceocfjjgckccjhocea";
@@ -368,6 +371,7 @@ wrap_context_menu_handler! {
             model: Option<&mut MenuModel>,
         ) {
             let (Some(model), Some(url)) = (model, main_url(browser.as_deref())) else { return };
+            let id = browser.as_ref().map(|browser| browser.identifier());
             let german = state::locale() == "de";
             // The old look has Chromium's own entries for these.
             if let Some(params) = params.filter(|_| state::new_look()) {
@@ -404,6 +408,24 @@ wrap_context_menu_handler! {
                 };
                 model.add_check_item(MENU_TOGGLE, Some(&label.as_str().into()));
                 model.set_checked(MENU_TOGGLE, !state::is_off(&url) as _);
+            }
+            if state::new_look() && url.starts_with("http") {
+                model.add_item(MENU_PICK, Some(&if german { "Etwas ausblenden …" } else { "Hide something …" }.into()));
+                let hidden = pages::hidden_on(&url);
+                if hidden > 0 {
+                    let label = if german { format!("Ausgeblendetes zurückholen ({hidden})") } else { format!("Bring back what is hidden ({hidden})") };
+                    model.add_item(MENU_SHOW_ALL, Some(&label.as_str().into()));
+                }
+                if let Some(id) = id.filter(|id| !pages::describe_video(*id).is_empty()) {
+                    let open = pages::describe_video(id) == "mini";
+                    let label = match (german, open) {
+                        (true, false) => "Video im Mini-Fenster",
+                        (true, true) => "Mini-Fenster schließen",
+                        (false, false) => "Video in mini window",
+                        (false, true) => "Close mini window",
+                    };
+                    model.add_item(MENU_MINI, Some(&label.into()));
+                }
             }
             let context = browser.and_then(|browser| browser.host()).and_then(|host| host.request_context());
             if state::new_look()
@@ -471,6 +493,24 @@ wrap_context_menu_handler! {
                     if let (Some(params), Some(host)) = (params, browser.and_then(|browser| browser.host())) {
                         let url = if command_id == MENU_SAVE_LINK { params.link_url() } else { params.source_url() };
                         host.start_download(Some(&CefString::from(&url)));
+                    }
+                    1
+                }
+                MENU_PICK => {
+                    if let Some(browser) = browser {
+                        pages::pick(browser);
+                    }
+                    1
+                }
+                MENU_SHOW_ALL => {
+                    if let Some(site) = main_url(browser.as_deref()).and_then(|url| state::site_of(&url)) {
+                        pages::show_all(&site);
+                    }
+                    1
+                }
+                MENU_MINI => {
+                    if let Some(browser) = browser {
+                        pages::toggle_mini(browser);
                     }
                     1
                 }

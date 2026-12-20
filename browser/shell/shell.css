@@ -27,7 +27,7 @@ header button { app-region: no-drag; }
 .tools button { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: var(--muted); }
 .tools button:hover { background: var(--hover); color: var(--text); }
 .tools button:disabled { opacity: .3; background: none; }
-#mark[aria-pressed="true"] { color: var(--accent); }
+#mark[aria-pressed="true"], #mini[aria-pressed="true"] { color: var(--accent); }
 #mark[aria-pressed="true"] svg { fill: currentColor; }
 #place { max-width: 420px; padding: 5px 14px; border-radius: 9px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #place:hover { background: var(--hover); color: var(--text); }

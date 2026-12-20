@@ -8,6 +8,7 @@ mod extensions;
 mod history;
 mod logins;
 mod network;
+mod pages;
 mod permissions;
 mod printing;
 mod renderer;
@@ -42,6 +43,7 @@ fn main() {
     // are sandboxed. Loading the rules here shares one copy between all of them.
     if process_type == "zygote" {
         state::load_engine();
+        pages::load();
     }
 
     let mut app = app::PotooApp::new();

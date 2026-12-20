@@ -4,7 +4,7 @@
 //! Everything here runs on the UI thread. CEF may call back into this module while it handles a
 //! call, so `SHELL` must never be locked during calls that change views.
 
-use crate::{app, bookmarks, downloads, extensions, history, logins, network, permissions, printing, settings, state, updates, vault};
+use crate::{app, bookmarks, downloads, extensions, history, logins, network, pages, permissions, printing, settings, state, updates, vault};
 use cef::*;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -731,7 +731,34 @@ fn tab_of(browser: Option<&Browser>) -> Option<i32> {
     })?
 }
 
+pub fn show_tab_of(browser: &Browser) {
+    if let Some(id) = tab_of(Some(browser)) {
+        if with(|shell| shell.active) != Some(Some(id)) {
+            select(id);
+        }
+        if let Some(window) = with(|shell| shell.window.clone()) {
+            window.restore();
+            window.activate();
+        }
+    }
+}
+
+pub fn tabs_on(site: &str) -> Vec<Browser> {
+    let on = |tab: &&Tab| state::site_of(&tab.url).as_deref() == Some(site);
+    with(|shell| shell.tabs.iter().filter(on).filter_map(|tab| tab.browser.clone()).collect()).unwrap_or_default()
+}
+
 fn select(id: i32) {
+    if let Some(before) = active_tab().filter(|tab| tab.id != id).and_then(|tab| tab.browser)
+        && settings::on("autoMini")
+        && pages::is_watched(before.identifier())
+    {
+        pages::open_mini(&before);
+    }
+    let browser = with(|shell| shell.tabs.iter().find(|tab| tab.id == id)?.browser.clone()).flatten();
+    if let Some(browser) = browser.filter(|_| with(|shell| shell.active) != Some(Some(id))) {
+        pages::close_mini(&browser);
+    }
     let view = with(|shell| {
         let tab = shell.tabs.iter_mut().find(|tab| tab.id == id)?;
         let wakes = std::mem::take(&mut tab.asleep);
@@ -918,8 +945,9 @@ pub fn render() {
                     "private": tab.private,
                     "asleep": tab.asleep,
                     "offline": tab.offline,
+                    "video": tab.browser.as_ref().map_or("", |tab| pages::describe_video(tab.identifier())),
                     "insecure": insecure(&tab.url),
-                    "question": tab.browser.as_ref().and_then(|tab| permissions::describe(tab.identifier()).or_else(|| logins::describe(tab.identifier()))),
+                    "question": tab.browser.as_ref().and_then(|tab| pages::describe_picking(tab.identifier()).or_else(|| permissions::describe(tab.identifier())).or_else(|| logins::describe(tab.identifier()))),
                 })
             })
             .collect();
@@ -1169,6 +1197,17 @@ fn act(message: &Value) -> Option<()> {
                 tab.view.request_focus();
             }
         }
+        "pick" => pages::pick(&active_browser()?),
+        "picked" => {
+            pages::answer(&active_browser()?, message["answer"].as_str()?);
+            render();
+            active_tab()?.view.request_focus();
+        }
+        "mini" => pages::toggle_mini(&active_browser()?),
+        "showHidden" => {
+            pages::show_all(message["site"].as_str()?);
+            send_settings();
+        }
         "passwords" => send_passwords(message["query"].as_str()?),
         "password" => {
             let (origin, user) = (message["origin"].as_str()?, message["user"].as_str()?);
@@ -1410,6 +1449,19 @@ fn shortcut(event: &KeyEvent) -> bool {
                 render();
             }
         }
+        (false, false, true, b'X') => {
+            if let Some(tab) = active_tab() {
+                tab.view.request_focus();
+                if let Some(browser) = &tab.browser {
+                    pages::pick(browser);
+                }
+            }
+        }
+        (false, false, true, b'P') => {
+            if let Some(browser) = active_browser() {
+                pages::toggle_mini(&browser);
+            }
+        }
         (true, false, false, b'T' | b'N') => open_search("", true, false),
         (true, true, false, b'N') => open_search("", true, true),
         (true, false, false, 0xBC) => open_library("settings"),
@@ -1576,6 +1628,14 @@ wrap_client! {
                 }
                 return 1;
             }
+            if text(&message.name()) == pages::HEARD_MESSAGE {
+                let (Some(browser), Some(frame)) = (browser, frame) else { return 1 };
+                if let Some(id) = tab_of(Some(browser)) {
+                    let private = with(|shell| shell.tabs.iter().any(|tab| tab.id == id && tab.private));
+                    pages::heard(browser, frame, private == Some(true), message);
+                }
+                return 1;
+            }
             if text(&message.name()) != MESSAGE || !is_shell(browser.as_deref()) {
                 return 0;
             }
@@ -1688,6 +1748,7 @@ wrap_life_span_handler! {
             if let Some(browser) = &browser {
                 permissions::forget(browser.identifier());
                 logins::forget(browser.identifier());
+                pages::forget(browser.identifier());
             }
             app::browser_closed(browser);
         }
@@ -1772,6 +1833,9 @@ wrap_load_handler! {
             frame: Option<&mut Frame>,
             _transition_type: TransitionType,
         ) {
+            if let (Some(browser), Some(frame)) = (&browser, &frame) {
+                pages::new_page(browser.identifier(), frame);
+            }
             let Some(browser) = browser.filter(|_| frame.is_some_and(|frame| frame.is_main() != 0)) else { return };
             permissions::forget(browser.identifier());
             logins::new_page(browser.identifier());

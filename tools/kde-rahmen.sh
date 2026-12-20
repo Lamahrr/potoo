@@ -1,27 +1,32 @@
 #!/bin/bash
-# KDE would add a title bar of its own above Potoo's: CEF asks for one on Wayland and has no way to
-# turn that off. This window rule prevents it. It shows up in the system settings under "Window Rules"
-# and only applies to Potoo's main window. Can be run again; "remove" takes the rule away.
-# Uses the format of Plasma 6.8.
+# Two window rules for KDE. They show up in the system settings under "Window Rules" and only apply to
+# Potoo. Can be run again; "remove" takes them away. Uses the format of Plasma 6.8.
+# 1. KDE would add a title bar of its own above Potoo's: CEF asks for one on Wayland and has no way to
+#    turn that off.
+# 2. On Wayland, a program cannot keep its own window above the others, as the mini window for videos needs.
 set -euo pipefail
-id=potoo-browser-rahmen file=kwinrulesrc
-write_key() { kwriteconfig6 --file $file --group "$1" --key "$2" "$3"; }
+file=kwinrulesrc ids="potoo-browser-rahmen potoo-browser-mini"
+rule() {   # <id> <key> <value> ...
+    local id=$1; shift
+    while [ $# -gt 0 ]; do kwriteconfig6 --file $file --group "$id" --key "$1" "$2"; shift 2; done
+}
 
-order=$(kreadconfig6 --file $file --group General --key Order | tr ',' '\n' | grep -vx "$id" || true)
+order=$(kreadconfig6 --file $file --group General --key Order | tr ',' '\n' | grep -vxF "${ids// /$'\n'}" || true)
 if [ "${1:-}" = remove ]; then
-    for key in Description wmclass wmclassmatch title titlematch types decorationpolicy decorationpolicyrule; do
-        kwriteconfig6 --file $file --group $id --key $key --delete ""
+    for id in $ids; do
+        for key in Description wmclass wmclassmatch title titlematch types decorationpolicy decorationpolicyrule \
+            above aboverule position positionrule skiptaskbar skiptaskbarrule; do
+            kwriteconfig6 --file $file --group $id --key $key --delete ""
+        done
     done
 else
-    order=$(printf '%s\n%s' "$order" "$id")
-    write_key $id Description "Potoo Browser: keine zweite Titelleiste"
-    write_key $id wmclass potoo-browser
-    write_key $id wmclassmatch 1
-    write_key $id title Potoo
-    write_key $id titlematch 1
-    write_key $id types 1
-    write_key $id decorationpolicy none
-    write_key $id decorationpolicyrule 2
+    order=$(printf '%s\n' "$order" $ids)
+    rule potoo-browser-rahmen Description "Potoo Browser: keine zweite Titelleiste" wmclass potoo-browser wmclassmatch 1 \
+        title Potoo titlematch 1 types 1 decorationpolicy none decorationpolicyrule 2
+    # 2: always, 4: as the user left it. 3 for the title: a regular expression
+    rule potoo-browser-mini Description "Potoo Browser: Mini-Fenster im Vordergrund" wmclass potoo-browser wmclassmatch 1 \
+        title '^(Bild im Bild|Picture.in.[Pp]icture)$' titlematch 3 types 1 above true aboverule 2 \
+        positionrule 4 skiptaskbar true skiptaskbarrule 2
 fi
-write_key General Order "$(grep . <<< "$order" | paste -sd, || true)"
+kwriteconfig6 --file $file --group General --key Order "$(grep . <<< "$order" | paste -sd, || true)"
 dbus-send --session --type=method_call --dest=org.kde.KWin /KWin org.kde.KWin.reconfigure

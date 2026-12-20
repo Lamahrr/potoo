@@ -30,6 +30,9 @@ pages['/schritt2'] = `<title>Schritt 2</title>${form(WORD, "location = '/eins'")
 pages['/neu'] = `<title>Neu</title>${form(USER + WORD.replace('>', ' autocomplete="new-password">') + WORD.replace('>', ' autocomplete="new-password">'), "this.remove()")}`;
 pages['/login-spaet'] = `<title>Spät</title><x-form></x-form><script>const root = document.querySelector('x-form').attachShadow({ mode: 'open' }); const zeig = () => root.innerHTML = '${form(USER + WORD, '').replaceAll("'", '')}';</script>`;
 pages['/einbetten'] = '<title>Einbetten</title><script>document.write(`<iframe width=600 height=300 src="${decodeURIComponent(location.search.slice(1))}"></iframe>`)</script>';
+pages['/stoert'] = `<title>Stört</title><style>body { margin: 0; font: 18px sans-serif } #kasten { height: 120px; background: #fc6 } main > div { padding: 30px }</style><script>let clicks = 0; addEventListener('click', () => clicks++, true);</script><div id="kasten">Kauf das</div><main><script>if (location.search) document.write('<div>Neu hier</div>')</script><div><p>Artikel eins</p></div><div><p>Abonniere den Brief</p></div><div><p>Artikel zwei</p></div></main>`;
+pages['/sperre'] = `<title>Sperre</title><style>body { overflow: hidden } #sperre { position: fixed; inset: 0; background: #000a }</style><div style="height: 3000px">Lang</div><div id="sperre"></div><dialog><b style="display: block; width: 200px; height: 80px"><i style="display: block; height: 80px">Jetzt anmelden</i></b></dialog>`;
+pages['/video'] = `<title>Video</title><video autoplay muted width="640" height="360"></video><script>const c = document.createElement('canvas'), x = c.getContext('2d'), v = document.querySelector('video'); let n = 0; c.width = 320; c.height = 180; setInterval(() => { x.fillStyle = 'hsl(' + n++ * 5 + ' 80% 50%)'; x.fillRect(0, 0, 320, 180); }, 50); v.srcObject = c.captureStream(20);</script>`;
 const server = http.createServer((request, response) => {
     const path = request.url.split('?')[0];
     if (path === '/langsam') { response.setHeader('content-type', 'text/html'); response.write('<title>Langsam</title>Langsam'); return setTimeout(() => response.end(), 1500); }
@@ -466,7 +469,7 @@ await test('settings: search engine, theme, switches', async () => {
     const flip = name => shell(`document.querySelector('.switch[aria-label="${name}"]').click()`);
     await flip('Speicherort erfragen'); await sleep(300); await flip('Speicherort erfragen'); await sleep(300);
     await flip('Cookies von Drittanbietern'); await sleep(300);
-    equal(await settings(), { antics: true, askFolder: false, restore: true, search: 'duckduckgo', theme: 'system', thirdParty: true });
+    equal(await settings(), { antics: true, askFolder: false, autoMini: false, restore: true, search: 'duckduckgo', theme: 'system', thirdParty: true });
     const dark = () => shell(`matchMedia('(prefers-color-scheme: dark)').matches`);
     await choose('Aussehen', 'light'); await until('light', async () => !(await dark())); await sleep(500); picture('27-hell');
     equal(await inPage('/links', `matchMedia('(prefers-color-scheme: dark)').matches`), false);
@@ -703,6 +706,60 @@ await test('master password: set, lock, wrong, right, remove', async () => {
     await shell('closeLibrary(); 0'); await waits('fill');
 });
 fs.writeFileSync(`${data}/expected`, JSON.stringify((await vault()).count));
+}
+if (part === 'seiten') {
+const x = (...args) => execFileSync('xdotool', args.map(String)), key = name => x('key', name);
+const at = path => url => url.startsWith(`${site}${path}`);
+const go = async path => { await act({ action: 'go', url: site + path }); await until('page ' + path, async () => await evaluate(at(path), 'document.readyState') === 'complete'); await sleep(500); };
+const tab = async () => { const s = await state(); return s.tabs.find(t => t.id === s.active); };
+const pick = async wanted => until(`picking ${wanted}`, async () => { const q = (await tab()).question; return wanted === null ? !q : q?.pick && q.count === wanted; }, 4000);
+const gone = (path, id) => evaluate(at(path), `getComputedStyle(document.getElementById('${id}') ?? document.querySelector('${id}')).display === 'none'`);
+const over = async (path, selector) => { const [left, top] = JSON.parse(await evaluate(at(path), `(r => JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]))(document.querySelector('${selector}').getBoundingClientRect())`)); const ox = 57, oy = 41; x('mousemove', ox + left - 3, oy + top); if (!left && !top) throw new Error('not visible: ' + selector); await sleep(80); x('mousemove', ox + left, oy + top); await sleep(250); };
+const saved = () => JSON.parse(fs.readFileSync(`${data}/potoo-browser-neu/hidden.json`, 'utf8'));
+
+await test('hide: choose, click, undo, keep', async () => {
+    await go('/stoert'); key('alt+x'); await pick(0); await over('/stoert', '#kasten'); picture('60-waehlen');
+    x('click', 1); await pick(1); equal(await gone('/stoert', 'kasten'), true); equal(await evaluate(at('/stoert'), 'clicks'), 0);
+    key('BackSpace'); await pick(0); equal(await gone('/stoert', 'kasten'), false);
+    await over('/stoert', '#kasten'); x('click', 1); await pick(1); await sleep(300); picture('61-weg');
+    await shell(`document.querySelector('#ask [data-answer=allow]').click(); 0`); await pick(null);
+    equal(saved()['potoo-test.example'].map(r => r.s), ['#kasten']);
+    await go('/stoert'); equal(await gone('/stoert', 'kasten'), true); x('click', 1); await sleep(200); equal(await evaluate(at('/stoert'), 'clicks') > 0, true);
+});
+await test('hide: something without a name, and not its neighbours', async () => {
+    key('alt+x'); await pick(0); await over('/stoert', 'main > div:nth-of-type(2) > p'); key('Up'); await sleep(150); x('click', 1); await pick(1); key('Escape'); await pick(null);
+    const there = () => evaluate(at('/stoert'), `[...document.querySelectorAll('main > div')].map(e => getComputedStyle(e).display === 'none' ? 0 : 1).join('')`);
+    equal(await there(), '101'); await go('/stoert?anders'); equal(await evaluate(at('/stoert'), `document.querySelectorAll('main > div').length`), 4);
+    equal(await evaluate(at('/stoert'), `[...document.querySelectorAll('main > div')].filter(e => getComputedStyle(e).display === 'none').map(e => e.innerText || e.textContent).join()`), 'Abonniere den Brief');
+});
+await test('hide: a layer that blocks scrolling, also above an open dialog', async () => {
+    await go('/sperre'); key('alt+x'); await pick(0); await over('/sperre', '#sperre'); x('click', 1); await pick(1); key('Escape'); await pick(null);
+    equal(await evaluate(at('/sperre'), `getComputedStyle(document.body).overflowY + scrollY`), 'auto0'); await evaluate(at('/sperre'), 'scrollTo(0, 300); 0'); await sleep(200); equal(await evaluate(at('/sperre'), 'scrollY > 100'), true);
+    await evaluate(at('/sperre'), `document.querySelector('dialog').showModal(); 0`); key('alt+x'); await pick(0); await over('/sperre', 'dialog b'); x('click', 1); await pick(1); equal(await evaluate(at('/sperre'), `getComputedStyle(document.querySelector('dialog b')).display`), 'none'); key('Escape'); await pick(null);
+});
+await test('hide: private tabs keep nothing, the settings bring it back', async () => {
+    const before = JSON.stringify(saved()); await act({ action: 'go', url: `http://privat.example:${sitePort}/stoert`, newTab: true, private: true }); await sleep(1500);
+    key('alt+x'); await pick(0); x('mousemove', 700, 300); await sleep(100); x('mousemove', 704, 300); await sleep(200); x('click', 1); await pick(1); key('Escape'); await pick(null); equal(JSON.stringify(saved()), before); await act({ action: 'closeTab', id: (await state()).active }); await sleep(400);
+    await go('/stoert'); equal(await gone('/stoert', 'kasten'), true); await act({ action: 'openSettings' }); await sleep(500);
+    equal(await shell(`document.querySelector('#pages').textContent.includes('4 Sachen hast du hier ausgeblendet')`), true);
+    await shell(`[...document.querySelectorAll('#pages button')].find(b => b.textContent === 'Zurückholen').click(); 0`); await sleep(400); equal(saved(), {}); equal(await gone('/stoert', 'kasten'), false); await shell('closeLibrary(); 0'); await sleep(300);
+});
+const video = async wanted => until(`video "${wanted}"`, async () => (await tab()).video === wanted, 5000);
+await test('mini window: opens, goes on in another tab, closes', async () => {
+    await go('/eins'); equal((await tab()).video, ''); await go('/video'); await video('video'); const id = (await state()).active;
+    await shell(`$('mini').click(); 0`); await video('mini'); await act({ action: 'go', url: site + '/zwei', newTab: true }); await sleep(800); picture('62-mini');
+    const count = () => evaluate(at('/video'), 'n'); const first = await count(); await sleep(700); equal(await count() > first, true);
+    await act({ action: 'select', id }); await video('video'); await sleep(500); equal(await evaluate(at('/video'), 'v.paused'), false); key('alt+p'); await video('mini'); key('alt+p'); await video('video');
+});
+await test('mini window: by itself when changing tabs, and back to the tab', async () => {
+    const id = (await state()).active, other = (await state()).tabs.find(t => t.id !== id).id, is = async () => (await state()).tabs.find(t => t.id === id).video;
+    await act({ action: 'select', id: other }); await sleep(900); equal(await is(), 'video'); await act({ action: 'select', id }); await sleep(300);
+    await evaluate(at('/video'), 'v.muted = false; 0'); await act({ action: 'set', name: 'autoMini', value: true }); await act({ action: 'select', id: other }); await until('by itself', async () => await is() === 'mini', 4000);
+    await evaluate(at('/video'), 'document.exitPictureInPicture(); 0'); await until('back', async () => (await state()).active === id, 3000);
+});
+await test('mini window: a player of another site inside the page', async () => {
+    await act({ action: 'set', name: 'autoMini', value: false }); await go(`/einbetten?${encodeURIComponent(`http://andere.example:${sitePort}/video`)}`); await video('video'); await sleep(5500); await shell(`$('mini').click(); 0`); await video('mini'); await shell(`$('mini').click(); 0`); await video('video');
+});
 }
 console.log(failed ? `${failed} FAILED` : 'ALL OK');
 process.exit(failed ? 1 : 0);
