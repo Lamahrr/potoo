@@ -191,7 +191,7 @@ const shell = globalThis.shell = {
         const words = {
             lists: good ? 'Filterlisten sind aktuell.' : 'Filterlisten konnten nicht geladen werden.',
             update: good ? 'Nach Updates gesucht.' : 'Keine Antwort. Besteht eine Internetverbindung?',
-            start: 'Das Update ließ sich nicht starten.',
+            start: good ? 'Das Update läuft in einem eigenen Fenster.' : 'Das Update ließ sich nicht starten.',
             default: good ? 'Potoo ist jetzt dein Standardbrowser.' : 'Das hat nicht geklappt. Lege Potoo in den Systemeinstellungen fest.',
         };
         if (view !== 'settings') return;
@@ -895,8 +895,14 @@ function renderSettings({ values, engines, sites, hidden, update, blocked, lists
         action('Cookies und Websitedaten', 'Meldet dich auf allen Websites ab. Ein Rest verschwindet erst beim Beenden', 'Löschen', () => { send('clearSites'); $('note').textContent = 'Gelöscht. Offene Seiten merken es beim nächsten Laden.'; }, 'Wirklich überall abmelden?'),
         action('Verlauf', 'Alle besuchten Seiten', 'Löschen', () => { send('clearHistory'); $('note').textContent = 'Verlauf gelöscht.'; }, 'Wirklich löschen?'),
         make('h2', 'Über Potoo'), about(),
-        update ? action('Chromium-Update verfügbar', `Installiert ist ${chromium}, Potoo ${version}. Potoo schließt sich und baut die neue Version in einem Fenster`, 'Jetzt aktualisieren', () => send('update'), 'Potoo jetzt beenden?')
-            : action('Potoo ist aktuell', `Version ${version}, Chromium ${chromium}`, 'Nach Updates suchen', button => { button.textContent = 'Sucht …'; button.disabled = true; send('checkUpdate'); }),
+        ...(update === 'ready' ? [
+            action('Update bereit', `Chromium ist neu gebaut und getestet. Es kommt beim nächsten Start von Potoo`, 'Jetzt neu starten', () => send('restart'), 'Potoo neu starten?'),
+        ] : update ? [
+            action('Chromium-Update verfügbar', `Installiert ist ${chromium}. Potoo baut Chromium selbst, mit H.264 für Twitch und Co. Das dauert einige Stunden, Potoo kann dabei offen bleiben. Die neue Version kommt beim nächsten Start`, 'Jetzt bauen', () => send('update')),
+            action('Über Nacht bauen', 'Wie oben, danach geht der Computer in den Standby', 'Bauen, dann Standby', () => send('update', { standby: true }), 'Wirklich mit Standby?'),
+        ] : [
+            action('Potoo ist aktuell', `Version ${version}, Chromium ${chromium}`, 'Nach Updates suchen', button => { button.textContent = 'Sucht …'; button.disabled = true; send('checkUpdate'); }),
+        ]),
         make('h2', 'Tastenkürzel'), keys);
     $('pages').scrollTop = top;
     if (focused >= 0) $('pages').querySelectorAll('button, select')[focused]?.focus();

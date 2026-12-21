@@ -1,4 +1,4 @@
-//! Tells whether a newer Chromium is ready for Potoo, and starts tools/update.sh.
+//! Tells whether a newer Chromium is ready for Potoo, and starts tools/update.sh to build it.
 
 use crate::state;
 use std::{fs, path::PathBuf, process::Command, sync::Mutex, time::Duration};
@@ -15,6 +15,24 @@ fn installed() -> &'static str {
 
 fn numbers(version: &str) -> Vec<u64> {
     version.split(['.', '+']).map(|part| part.parse().unwrap_or(0)).collect()
+}
+
+fn project() -> Option<PathBuf> {
+    // dist/potoo-browser belongs to the project next to it.
+    Some(std::env::current_exe().ok()?.parent()?.parent()?.to_owned())
+}
+
+/// Whether a built and tested update waits for the next start.
+pub fn ready() -> bool {
+    project().is_some_and(|project| project.join("dist-next/.fertig").exists())
+}
+
+/// Starts Potoo again once this one has ended, taking the update. False if that is not possible.
+pub fn restart() -> bool {
+    let Some(script) = project().map(|project| project.join("tools/start.sh")).filter(|script| script.is_file()) else { return false };
+    // The same switches as now, such as --neu, but no addresses.
+    let switches = std::env::args().skip(1).filter(|arg| arg.starts_with("--"));
+    Command::new(script).arg("--nach-ende").args(switches).spawn().is_ok()
 }
 
 /// Whether the last check found something newer.
@@ -48,12 +66,17 @@ pub fn check(now: bool) -> bool {
     true
 }
 
-/// Runs the update in a terminal. It waits until Potoo has ended.
-pub fn start() -> bool {
-    // dist/potoo-browser belongs to the project next to it.
-    let script = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.parent()?.join("tools/update.sh")));
+/// Runs the update in a terminal. It builds Chromium, for hours; Potoo keeps running meanwhile and
+/// tools/start.sh takes the new version at the next start.
+pub fn start(standby: bool) -> bool {
+    let script = project().map(|project| project.join("tools/update.sh"));
     let Some(script) = script.filter(|script: &PathBuf| script.is_file()) else { return false };
-    Command::new("konsole").arg("--hold").arg("-e").arg(script).arg("--wait").spawn().is_ok()
+    let mut command = Command::new("konsole");
+    command.arg("--hold").arg("-e").arg(script);
+    if standby {
+        command.arg("standby");
+    }
+    command.spawn().is_ok()
 }
 
 #[cfg(test)]

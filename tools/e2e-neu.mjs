@@ -427,6 +427,20 @@ await test('pages learn that tracking is not wanted', async () => {
     await inPage('/links', `(window.o = null, fetch('http://andere.example:${sitePort}/offen', { credentials: 'omit' }).then(r => r.text()).then(t => o = t, e => o = String(e)), 0)`);
     equal(await until('cors', () => inPage('/links', 'o')), 'offen');
 });
+await test('a finished update waits for a restart', async () => {
+    // Without a program in it, tools/start.sh would never take this folder.
+    const ready = new URL('../dist-next/.fertig', import.meta.url);
+    const made = !fs.existsSync(new URL('../dist-next', import.meta.url));
+    fs.mkdirSync(new URL('../dist-next', import.meta.url), { recursive: true }); fs.writeFileSync(ready, '');
+    try {
+        await act({ action: 'openSettings' }); await sleep(600);
+        const text = await shell(`$('pages').textContent`);
+        if (!text.includes('Update bereit') || !text.includes('Jetzt neu starten')) throw new Error('not shown: ' + text.slice(-400));
+    } finally {
+        fs.rmSync(made ? new URL('../dist-next', import.meta.url) : ready, { recursive: true, force: true });
+    }
+    key('Escape'); await sleep(300);
+});
 await test('private tab: own cookies, no history', async () => {
     await inPage('/links', `document.cookie = 'a=1; max-age=999'; 0`);
     key('ctrl+shift+n'); await sleep(700); picture('22-privat'); type(`${site.slice(7)}/geheim`); await sleep(400);

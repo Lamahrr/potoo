@@ -1,29 +1,46 @@
 #!/bin/bash
 # Builds CEF with H.264 support, the decoder as a library of its own (libffmpeg.so), into ~/cefbau.
 # Runs in the distrobox "cefbau" (Ubuntu). Can be stopped and started again: every step resumes.
-#   tools/cef-bauen.sh [standby]    "standby" sends the computer to sleep at the end, even after an error
-# Log: ~/cefbau/log.txt. Result: ~/cefbau/potoo-cef/ (CEF folder for build.sh, POTOO_CEF=...)
+#   tools/cef-bauen.sh [CEF-Version] [standby]
+#   The version is like 158.0.7 (default: the one the cef crate in Cargo.lock wants). "standby" sends
+#   the computer to sleep at the end, even after an error.
+# Log: ~/cefbau/log.txt. Result: ~/cefbau/potoo-cef-VERSION/ (CEF folder for build.sh, POTOO_CEF=...)
 set -uo pipefail
+cd "$(dirname "$0")/.."
 here=$HOME/cefbau; log=$here/log.txt
-branch=8127 commit=89004482e7003e635a6178275ac8c294c1512103
+version=$(grep -A1 '^name = "cef"$' Cargo.lock | sed -n 's/^version = ".*+\(.*\)"/\1/p')
+[[ ${1:-} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && { version=$1; shift; }
+# Branch and commit of this version, from the list of official builds, such as
+# 158.0.7+g8900448+chromium-158.0.8127.108: branch 8127, commit 8900448…
+full=$(curl -sf https://cef-builds.spotifycdn.com/index.json | python3 -c '
+import json, sys
+found = [v["cef_version"] for v in json.load(sys.stdin)["linux64"]["versions"] if v["cef_version"].startswith(sys.argv[1] + "+")]
+print(found[0] if found else "")' "$version")
+[ -n "$full" ] || { echo "CEF $version ist unbekannt (oder keine Verbindung)." >&2; exit 1; }
+short=${full#*+g}; short=${short%%+*}; branch=$(echo "${full##*chromium-}" | cut -d. -f3)
+commit=$(curl -sf "https://api.github.com/repos/chromiumembedded/cef/commits/$short" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sha"])')
+[ -n "$commit" ] || { echo "Stand $short von CEF nicht gefunden." >&2; exit 1; }
+result_dir=potoo-cef-$version
 mkdir -p "$here"; cd "$here" || exit 1
 say() { echo "=== $(date '+%d.%m. %H:%M') $*" | tee -a "$log"; }
 box() { distrobox enter cefbau -- "$@" >> "$log" 2>&1; }
 automate() {
     box env GN_DEFINES="is_official_build=true use_sysroot=true symbol_level=0 proprietary_codecs=true ffmpeg_branding=Chrome is_component_ffmpeg=true chrome_pgo_phase=0" \
-        CEF_ARCHIVE_FORMAT=tar.bz2 nice -n 10 python3 "$here/automate-git.py" --download-dir="$here/src" --branch=$branch --checkout=$commit \
+        CEF_ARCHIVE_FORMAT=tar.bz2 nice -n 10 python3 "$here/automate-git-$branch.py" --download-dir="$here/src" --branch=$branch --checkout=$commit \
         --no-chromium-history --no-debug-build --x64-build --build-target=cefsimple --minimal-distrib --no-distrib-docs \
         --no-distrib-archive --distrib-subdir=potoo "$@"
 }
 
 run() {
     say "Start"
-    [ -f automate-git.py ] || curl -sSfo automate-git.py "https://raw.githubusercontent.com/chromiumembedded/cef/$branch/tools/automate/automate-git.py" || return 1
+    say "CEF $version: Zweig $branch, Stand $commit"
+    [ -f automate-git-$branch.py ] || curl -sSfo automate-git-$branch.py "https://raw.githubusercontent.com/chromiumembedded/cef/$branch/tools/automate/automate-git.py" || return 1
     say "1/4 Quellcode laden (etwa 40 GB)"
     automate --no-build --no-distrib || return 1
     say "2/4 Bauwerkzeuge installieren"
     box sudo env DEBIAN_FRONTEND=noninteractive "$here/src/chromium/src/build/install-build-deps.sh" --no-prompt --no-chromeos-fonts --no-arm --no-nacl || return 1
     say "3/4 Bauen (viele Stunden)"
+    rm -rf "$here"/src/chromium/src/cef/binary_distrib/potoo*
     automate --no-update --force-build || return 1
     say "4/4 Einsammeln"
     local out=$here/src/chromium/src/out/Release_GN_x64 distrib
@@ -33,12 +50,12 @@ run() {
     cp -r potoo-cef.new/Release/. potoo-cef.new/ && cp -r potoo-cef.new/Resources/. potoo-cef.new/
     # Not to be passed on: it decodes H.264. Only for this computer.
     cp "$out/libffmpeg.so" potoo-cef.new/libffmpeg.so || return 1
-    rm -rf potoo-cef && mv potoo-cef.new potoo-cef
-    say "Fertig: $here/potoo-cef"
+    rm -rf "$result_dir" && mv potoo-cef.new "$result_dir"
+    say "Fertig: $here/$result_dir"
 }
 
 # Keeps the computer awake while it builds.
-systemd-inhibit --what=idle:sleep --who="Potoo" --why="Chromium wird gebaut" bash -c "$(declare -f say box automate run); here=$here log=$log branch=$branch commit=$commit; run"
+systemd-inhibit --what=idle:sleep --who="Potoo" --why="Chromium wird gebaut" bash -c "$(declare -f say box automate run); here=$here log=$log branch=$branch commit=$commit version=$version result_dir=$result_dir; run"
 result=$?
 [ $result = 0 ] || say "Abgebrochen mit Fehler, Einzelheiten oben"
 df -h "$here" | tail -1 >> "$log"

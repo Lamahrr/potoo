@@ -1,6 +1,7 @@
 #!/bin/bash
 # Tests the new interface on invisible screens, with throwaway data and downloads.
 # The parts run at the same time; name some to run only those: tools/test-neu.sh suche
+# POTOO_DIST tests another build folder, such as dist-next.
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p target/shots
 [ $# = 0 ] && set -- fenster fragen suche bibliothek komfort vogel anmelden seiten
@@ -29,7 +30,7 @@ END
     local bus bus_pid notes; exec {bus_out}< <(exec dbus-daemon --config-file=tools/stiller-bus.conf --nofork --print-address=1); bus_pid=$!
     read -r bus <&"$bus_out"; DBUS_SESSION_BUS_ADDRESS=$bus python3 tools/meldungen.py > "$data/notifications" & notes=$!
     local start=(env -u WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS="$bus" PATH="$data/bin:$PATH" DISPLAY="$display" HOME="$data/home" XDG_CONFIG_HOME="$data/config" XDG_DATA_HOME="$data" XDG_CACHE_HOME="$data/cache" POTOO_DEBUG=1
-        dist/potoo-browser --neu --ozone-platform=x11)
+        "${POTOO_DIST:-dist}"/potoo-browser --neu --ozone-platform=x11)
     "${start[@]}" --remote-debugging-port=$port --host-resolver-rules='MAP *.example 127.0.0.1' \
         --use-fake-device-for-media-stream --unsafely-treat-insecure-origin-as-secure=http://potoo-test.example:$((port + 1)) > "$log.log" 2>&1 & browser=$!
     distrobox enter browserdev -- env DISPLAY="$display" timeout 90 node tools/e2e-neu.mjs "$name" $port "$data" "$PWD/target/shots" & tests=$!

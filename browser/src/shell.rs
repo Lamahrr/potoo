@@ -951,7 +951,7 @@ pub fn render() {
                 })
             })
             .collect();
-        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": updates::available(), "antics": settings::on("antics") })
+        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": updates::available() || updates::ready(), "antics": settings::on("antics") })
     }) else {
         return;
     };
@@ -1116,12 +1116,16 @@ fn act(message: &Value) -> Option<()> {
             let done = updates::check(true);
             format!("shell.told('update', {done})")
         }),
-        "update" => {
-            if updates::start() {
+        "restart" => {
+            if updates::restart() {
                 window.close();
             } else {
                 run("shell.told('start', false)");
             }
+        }
+        "update" => {
+            let started = updates::start(message["standby"].as_bool() == Some(true));
+            run(&format!("shell.told('start', {started})"));
         }
         "makeDefault" => in_background(|| {
             let file = format!("{}.desktop", state::APP_ID);
@@ -1304,7 +1308,7 @@ fn in_background(work: impl FnOnce() -> String + Send + 'static) {
 
 fn send_settings() {
     let mut data = settings::describe();
-    data["update"] = json!(updates::available());
+    data["update"] = if updates::ready() { json!("ready") } else { json!(updates::available()) };
     data["blocked"] = json!(state::BLOCKED.load(std::sync::atomic::Ordering::Relaxed));
     data["lists"] = json!(state::store().age().map(|age| age.as_secs()));
     let (build, patch) = (sys::CHROME_VERSION_BUILD, sys::CHROME_VERSION_PATCH);
