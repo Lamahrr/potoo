@@ -1,0 +1,163 @@
+# Potoo as Flathub builds it: everything from source, without the internet while building.
+# Chromium with CEF in it, like Flathub's Chromium (github.com/flathub/org.chromium.Chromium), then Potoo.
+# The libffmpeg.so in the program decodes no H.264. The one that does goes into io.github.lamahrr.Potoo.Codecs,
+# which Flathub builds here as well and hands out together with the program (bundle: true).
+app-id: io.github.lamahrr.Potoo
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+# Brings zypak: Chromium's sandbox inside the one of Flatpak
+base: org.electronjs.Electron2.BaseApp
+base-version: '25.08'
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.node24
+  - org.freedesktop.Sdk.Extension.openjdk21
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: potoo
+separate-locales: false
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-download
+  # Only to read bookmarks and passwords when taking them over from Brave
+  - --filesystem=xdg-config/BraveSoftware:ro
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.ScreenSaver
+  - --talk-name=org.freedesktop.FileManager1
+  - --own-name=org.mpris.MediaPlayer2.chromium.*
+  # Before the program's own folder, so the extension's libffmpeg.so wins
+  - --env=LD_LIBRARY_PATH=/app/potoo/codecs/lib
+add-extensions:
+  io.github.lamahrr.Potoo.Codecs:
+    directory: potoo/codecs
+    add-ld-path: lib
+    bundle: true
+    autodelete: true
+
+# Chromium 158.0.8127.108 with CEF 158.0.7. The toolchain versions are the ones of this Chromium
+# (tools/clang/scripts/update.py, tools/rust/update_rust.py, DEPS for the test fonts).
+x-version-data:
+  - &chromium_url https://commondatastorage.googleapis.com/chromium-browser-official/chromium-158.0.8127.108-lite.tar.xz
+  - &chromium_sha256 cf436ce96b24bbe60bd76c6812bd3e274459382aca82a17833d93c8632e2cf82
+  - &cef_url https://github.com/chromiumembedded/cef/archive/89004482e7003e635a6178275ac8c294c1512103.tar.gz
+  - &llvm_url https://commondatastorage.googleapis.com/chromium-browser-clang/Linux_x64/clang-llvmorg-24-init-14453-ge063be79-1.tar.xz
+  - &llvm_sha256 0b76afc1a29b0583f7723e966b9b65a22b15d8fdcd38e7c567ae32343c68944d
+  - &libclang_url https://commondatastorage.googleapis.com/chromium-browser-clang/Linux_x64/libclang-llvmorg-24-init-14453-ge063be79-1.tar.xz
+  - &libclang_sha256 dc9c41ca2bfc7f48f7252311c04a9e8fa47d548a407dc719641c65fef65eea2a
+  - &rust_url https://commondatastorage.googleapis.com/chromium-browser-clang/Linux_x64/rust-toolchain-8a9dd7abdf013ec10cfeaaa3685feba18ef1c90c-1-llvmorg-24-init-14453-ge063be79.tar.xz
+  - &rust_sha256 3f62ea86b027923b1fce17ac2ef002d1788b608245003440b46558a8e735b83d
+  - &fonts_url https://storage.googleapis.com/chromium-fonts/9c07d19d9c5ee1ff94f717e6fb17e0c8c354e6f9
+  - &fonts_sha256 f0e9628f9e43e3f3476cde06a1849058de460e0e037b7449ce0d42b9a73c37d5
+
+modules:
+  # Pillow, only for tools/eigenes-logo.py while building. Building it needs pybind11.
+  - name: pybind11
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-index --prefix=/app/build-tools pybind11-3.1.0-py3-none-any.whl
+    cleanup:
+      - '*'
+    sources:
+      - type: file
+        url: https://files.pythonhosted.org/packages/33/fd/8762f7ee3e4e4be6d1d846cffb4916dd9bb02b2f800d3603718a0efe494c/pybind11-3.1.0-py3-none-any.whl
+        sha256: b8488090f8acffbcb6b5d6a85571a6827a0a2981ffb75e5a0b27b87c4a6b7dd0
+
+  - name: pillow
+    buildsystem: simple
+    build-options:
+      env:
+        PYTHONPATH: /app/build-tools/lib/python3.13/site-packages
+    build-commands:
+      - pip3 install --no-index --no-build-isolation --prefix=/app/build-tools .
+    cleanup:
+      - '*'
+    sources:
+      - type: archive
+        url: https://files.pythonhosted.org/packages/ce/a4/9cc30690a394a8305e8be4c9036aa16d0dfddadd09079860b582f562496d/pillow-13.0.0.tar.gz
+        sha256: cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510
+
+  - name: cef
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/node24/bin:/usr/lib/sdk/openjdk21/bin
+      env:
+        CEF_COMMIT_HASH: 89004482e7003e635a6178275ac8c294c1512103
+        CEF_COMMIT_NUMBER: '3749'
+        CEF_VERSION_MINOR: '0'
+        CEF_VERSION_PATCH: '7'
+      strip: false
+      no-debuginfo: true
+    build-commands:
+      - ./bootstrap.sh
+      - ninja -C out/ReleaseFree -j$FLATPAK_BUILDER_N_JOBS libffmpeg.so
+      - ninja -C out/Release -j$FLATPAK_BUILDER_N_JOBS cefsimple
+      - ./install-cef.sh
+    # The SDK for building Potoo: not part of the program
+    cleanup:
+      - /lib/cef-sdk
+    sources:
+      - type: archive
+        url: *chromium_url
+        sha256: *chromium_sha256
+      - type: archive
+        url: *cef_url
+        sha256: 221e0a9af46951f2f7ef09f5aaf03d9ab67e34d45f0703be21c5e65f82ccb376
+        dest: cef
+      - type: archive
+        url: *llvm_url
+        sha256: *llvm_sha256
+        dest: third_party/llvm-build/Release+Asserts
+        strip-components: 0
+      - type: archive
+        url: *libclang_url
+        sha256: *libclang_sha256
+        dest: third_party/llvm-libclang
+        strip-components: 0
+      - type: archive
+        url: *rust_url
+        sha256: *rust_sha256
+        dest: third_party/rust-toolchain
+        strip-components: 0
+      - type: archive
+        archive-type: tar-gzip
+        url: *fonts_url
+        sha256: *fonts_sha256
+        dest: third_party/test_fonts/test_fonts
+        strip-components: 0
+      - type: dir
+        path: patches
+        dest: potoo-patches
+      - type: file
+        path: bootstrap.sh
+      - type: file
+        path: install-cef.sh
+      - type: file
+        path: cef-ohne-git.py
+
+  - name: potoo
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/potoo/cargo
+        CEF_PATH: /app/lib/cef-sdk
+        PYTHONPATH: /app/build-tools/lib/python3.13/site-packages
+    build-commands:
+      - cargo --offline build --release -p potoo-browser
+      - ./flatpak/flathub/install-potoo.sh
+    sources:
+      # For Flathub: the published repository with a tag instead
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - dist
+          - dist-old
+          - dist-next
+          - vendor
+          - versions
+      - cargo-sources.json

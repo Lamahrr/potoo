@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CEF reads its version from git, the Flathub build has an archive without history.
+"""CEF reads its version and, for make_distrib.py, its origin from git, the Flathub build has an archive without history.
 Takes it from the environment instead: CEF_COMMIT_HASH, CEF_COMMIT_NUMBER, CEF_VERSION_MINOR, CEF_VERSION_PATCH."""
 import sys
 
@@ -19,4 +19,26 @@ for method, value in [
 old = '    on_release_branch = (\n'
 assert old in text
 text = text.replace(old, "    on_release_branch = 'CEF_COMMIT_HASH' in os.environ or (\n")
+open(path, 'w').write(text)
+
+# make_distrib.py asks git_util about the CEF folder
+path = sys.argv[1] + '/tools/git_util.py'
+text = open(path).read()
+text += """
+
+def _cef_archive(path):
+  here = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+  return 'CEF_COMMIT_HASH' in os.environ and os.path.realpath(path) == here
+
+
+for _name, _value in [('is_checkout', lambda: True),
+                      ('get_url', lambda: 'https://github.com/chromiumembedded/cef.git'),
+                      ('get_hash', lambda: os.environ['CEF_COMMIT_HASH']),
+                      ('get_commit_number', lambda: os.environ['CEF_COMMIT_NUMBER'])]:
+  def _wrap(original, value):
+    def wrapped(path='.', *args, **kwargs):
+      return value() if _cef_archive(path) else original(path, *args, **kwargs)
+    return wrapped
+  globals()[_name] = _wrap(globals()[_name], _value)
+"""
 open(path, 'w').write(text)
