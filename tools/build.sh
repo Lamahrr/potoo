@@ -20,6 +20,8 @@ if [ ! -e "$dist/.stripped" ] || [ "$cef/libcef.so" -nt "$dist/.stripped" ]; the
     touch "$dist/.stripped"
 fi
 cp -u "$cef"/{libvk_swiftshader.so,libvulkan.so.1,icudtl.dat,v8_context_snapshot.bin,vk_swiftshader_icd.json} "$dist/"
+# Only in a CEF built by tools/cef-bauen.sh. It decodes H.264: for this computer, not to be passed on.
+[ -e "$cef/libffmpeg.so" ] && cp -u "$cef/libffmpeg.so" "$dist/"
 for pak in "$cef"/*.pak "$cef"/locales/{de,en-US}*.pak; do
     copy=$dist/${pak#"$cef/"}
     # Replace instead of overwrite, as below

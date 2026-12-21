@@ -500,7 +500,7 @@ await test('printing makes a PDF, also when the page asks for it', async () => {
     equal(await inPage('/links', 'document.title'), 'Links');
 });
 await test('the bird follows the text', async () => {
-    key('ctrl+t'); await sleep(600); equal(await shell(`$('palette').className`), 'scene'); picture('30-start');
+    key('ctrl+t'); await sleep(600); equal(await shell(`$('palette').classList.contains('scene')`), true); picture('30-start');
     type('das hier ist ein ziemlich langer text'); await sleep(250); picture('31-tippen');
     if (!(parseFloat(await shell(`$('palette').style.getPropertyValue('--walk')`)) > 50)) throw new Error('did not walk');
     key('Escape'); await sleep(300);

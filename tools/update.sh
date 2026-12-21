@@ -7,6 +7,12 @@ current=$(grep -A1 '^name = "cef"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\
 latest=$(curl -sf -A generic-client https://crates.io/api/v1/crates/cef | grep -oP '"max_stable_version":"\K[^"]+')
 echo "Installiert: $current / Neueste: $latest"
 [ "$current" != "$latest" ] || [ "${1:-}" = --force ] || { echo "Potoo ist aktuell."; exit 0; }
+# The ready-made Chromium has no H.264, so Twitch would stop working.
+if grep -qs cefbau .cef-path; then
+    echo "Potoo nutzt ein selbst gebautes Chromium (mit H.264). Ein Update heißt: neu bauen mit tools/cef-bauen.sh." >&2
+    echo "Dafür dort Zweig und Stand der neuen Version eintragen (siehe STATUS.md). Ohne das ginge Twitch nicht mehr." >&2
+    exit 1
+fi
 
 running() { for exe in /proc/[0-9]*/exe; do [[ $(readlink "$exe" 2>/dev/null) == "$(realpath dist)/potoo-browser"* ]] && return 0; done; return 1; }
 # Started from the settings, Potoo is about to end.
