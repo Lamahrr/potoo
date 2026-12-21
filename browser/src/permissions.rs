@@ -1,7 +1,7 @@
 //! Questions from pages, such as whether they may use the camera. Shown in the header by shell.js.
 //! Runs on the UI thread. As in shell.rs, the list is never locked while CEF is called.
 
-use crate::{downloads, shell};
+use crate::{downloads, shell, state};
 use cef::*;
 use serde_json::{Value, json};
 use std::sync::Mutex;
@@ -31,43 +31,43 @@ static NEXT_ID: Mutex<i32> = Mutex::new(0);
 const MICROPHONE: u32 = sys::cef_media_access_permission_types_t::CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE as u32;
 const CAMERA: u32 = sys::cef_media_access_permission_types_t::CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE as u32;
 
-/// What a page wants: bits of cef_permission_request_types_t and the words for it.
-const WISHES: &[(u32, &str)] = {
+/// What a page wants: bits of cef_permission_request_types_t and the words for it, in German and English.
+const WISHES: &[(u32, (&str, &str))] = {
     use sys::cef_permission_request_types_t as Type;
     &[
-        (Type::CEF_PERMISSION_TYPE_CAMERA_STREAM as u32 | Type::CEF_PERMISSION_TYPE_CAMERA_PAN_TILT_ZOOM as u32, "deine Kamera verwenden"),
-        (Type::CEF_PERMISSION_TYPE_MIC_STREAM as u32, "dein Mikrofon verwenden"),
-        (Type::CEF_PERMISSION_TYPE_GEOLOCATION as u32, "deinen Standort wissen"),
-        (Type::CEF_PERMISSION_TYPE_NOTIFICATIONS as u32, "dir Benachrichtigungen schicken"),
-        (Type::CEF_PERMISSION_TYPE_MULTIPLE_DOWNLOADS as u32, "mehrere Dateien herunterladen"),
-        (Type::CEF_PERMISSION_TYPE_CLIPBOARD as u32, "deine Zwischenablage lesen"),
+        (Type::CEF_PERMISSION_TYPE_CAMERA_STREAM as u32 | Type::CEF_PERMISSION_TYPE_CAMERA_PAN_TILT_ZOOM as u32, ("deine Kamera verwenden", "use your camera")),
+        (Type::CEF_PERMISSION_TYPE_MIC_STREAM as u32, ("dein Mikrofon verwenden", "use your microphone")),
+        (Type::CEF_PERMISSION_TYPE_GEOLOCATION as u32, ("deinen Standort wissen", "know your location")),
+        (Type::CEF_PERMISSION_TYPE_NOTIFICATIONS as u32, ("dir Benachrichtigungen schicken", "send you notifications")),
+        (Type::CEF_PERMISSION_TYPE_MULTIPLE_DOWNLOADS as u32, ("mehrere Dateien herunterladen", "download several files")),
+        (Type::CEF_PERMISSION_TYPE_CLIPBOARD as u32, ("deine Zwischenablage lesen", "read your clipboard")),
         (
             Type::CEF_PERMISSION_TYPE_STORAGE_ACCESS as u32 | Type::CEF_PERMISSION_TYPE_TOP_LEVEL_STORAGE_ACCESS as u32,
-            "hier ihre Cookies verwenden",
+            ("hier ihre Cookies verwenden", "use its cookies here"),
         ),
-        (Type::CEF_PERMISSION_TYPE_IDENTITY_PROVIDER as u32, "dich hier anmelden"),
-        (Type::CEF_PERMISSION_TYPE_FILE_SYSTEM_ACCESS as u32, "Dateien auf deinem Rechner bearbeiten"),
-        (Type::CEF_PERMISSION_TYPE_DISK_QUOTA as u32, "viel Speicherplatz belegen"),
+        (Type::CEF_PERMISSION_TYPE_IDENTITY_PROVIDER as u32, ("dich hier anmelden", "sign you in here")),
+        (Type::CEF_PERMISSION_TYPE_FILE_SYSTEM_ACCESS as u32, ("Dateien auf deinem Rechner bearbeiten", "edit files on your computer")),
+        (Type::CEF_PERMISSION_TYPE_DISK_QUOTA as u32, ("viel Speicherplatz belegen", "take up a lot of storage")),
         (
             Type::CEF_PERMISSION_TYPE_LOCAL_NETWORK_ACCESS_DEPRECATED as u32
                 | Type::CEF_PERMISSION_TYPE_LOCAL_NETWORK as u32
                 | Type::CEF_PERMISSION_TYPE_LOOPBACK_NETWORK as u32,
-            "auf Geräte und Programme in deinem Netzwerk zugreifen",
+            ("auf Geräte und Programme in deinem Netzwerk zugreifen", "reach devices and programs on your network"),
         ),
-        (Type::CEF_PERMISSION_TYPE_PROTECTED_MEDIA_IDENTIFIER as u32, "dein Gerät für geschützte Videos erkennen"),
-        (Type::CEF_PERMISSION_TYPE_REGISTER_PROTOCOL_HANDLER as u32, "bestimmte Links für dich öffnen"),
-        (Type::CEF_PERMISSION_TYPE_MIDI_SYSEX as u32, "deine MIDI-Geräte steuern"),
-        (Type::CEF_PERMISSION_TYPE_LOCAL_FONTS as u32, "deine installierten Schriften sehen"),
-        (Type::CEF_PERMISSION_TYPE_IDLE_DETECTION as u32, "wissen, wann du am Rechner bist"),
-        (Type::CEF_PERMISSION_TYPE_KEYBOARD_LOCK as u32, "alle Tastenkürzel abfangen"),
-        (Type::CEF_PERMISSION_TYPE_WINDOW_MANAGEMENT as u32, "Fenster auf deinen Bildschirmen anordnen"),
-        (Type::CEF_PERMISSION_TYPE_CAPTURED_SURFACE_CONTROL as u32, "den geteilten Tab steuern"),
-        (Type::CEF_PERMISSION_TYPE_SENSORS as u32, "deine Bewegungssensoren lesen"),
+        (Type::CEF_PERMISSION_TYPE_PROTECTED_MEDIA_IDENTIFIER as u32, ("dein Gerät für geschützte Videos erkennen", "identify your device for protected videos")),
+        (Type::CEF_PERMISSION_TYPE_REGISTER_PROTOCOL_HANDLER as u32, ("bestimmte Links für dich öffnen", "open certain links for you")),
+        (Type::CEF_PERMISSION_TYPE_MIDI_SYSEX as u32, ("deine MIDI-Geräte steuern", "control your MIDI devices")),
+        (Type::CEF_PERMISSION_TYPE_LOCAL_FONTS as u32, ("deine installierten Schriften sehen", "see your installed fonts")),
+        (Type::CEF_PERMISSION_TYPE_IDLE_DETECTION as u32, ("wissen, wann du am Rechner bist", "know when you are at your computer")),
+        (Type::CEF_PERMISSION_TYPE_KEYBOARD_LOCK as u32, ("alle Tastenkürzel abfangen", "catch all keyboard shortcuts")),
+        (Type::CEF_PERMISSION_TYPE_WINDOW_MANAGEMENT as u32, ("Fenster auf deinen Bildschirmen anordnen", "arrange windows on your screens")),
+        (Type::CEF_PERMISSION_TYPE_CAPTURED_SURFACE_CONTROL as u32, ("den geteilten Tab steuern", "control the shared tab")),
+        (Type::CEF_PERMISSION_TYPE_SENSORS as u32, ("deine Bewegungssensoren lesen", "read your motion sensors")),
         (
             Type::CEF_PERMISSION_TYPE_VR_SESSION as u32
                 | Type::CEF_PERMISSION_TYPE_AR_SESSION as u32
                 | Type::CEF_PERMISSION_TYPE_HAND_TRACKING as u32,
-            "VR oder AR starten",
+            ("VR oder AR starten", "start VR or AR"),
         ),
     ]
 };
@@ -78,16 +78,16 @@ fn describe_wish(wanted: u32) -> Option<String> {
     if wanted == 0 || wanted & !known != 0 {
         return None;
     }
-    let wishes: Vec<&str> = WISHES.iter().filter(|(bits, _)| wanted & bits != 0).map(|(_, wish)| *wish).collect();
-    Some(wishes.join(" und "))
+    let wishes: Vec<&str> = WISHES.iter().filter(|(bits, _)| wanted & bits != 0).map(|(_, (de, en))| state::tr(de, en)).collect();
+    Some(wishes.join(state::tr(" und ", " and ")))
 }
 
 fn describe_media(wanted: u32) -> &'static str {
     match (wanted & CAMERA != 0, wanted & MICROPHONE != 0) {
-        _ if wanted & !(CAMERA | MICROPHONE) != 0 => "deinen Bildschirm sehen",
-        (true, true) => "deine Kamera und dein Mikrofon verwenden",
-        (true, false) => "deine Kamera verwenden",
-        _ => "dein Mikrofon verwenden",
+        _ if wanted & !(CAMERA | MICROPHONE) != 0 => state::tr("deinen Bildschirm sehen", "see your screen"),
+        (true, true) => state::tr("deine Kamera und dein Mikrofon verwenden", "use your camera and your microphone"),
+        (true, false) => state::tr("deine Kamera verwenden", "use your camera"),
+        _ => state::tr("dein Mikrofon verwenden", "use your microphone"),
     }
 }
 
@@ -229,8 +229,8 @@ pub fn ask_for_program(browser: &Browser, scheme: &str, url: String) {
         return;
     }
     let page = browser.main_frame().map(|frame| CefString::from(&frame.url()).to_string()).unwrap_or_default();
-    let page = if page.starts_with("http") { page } else { "Diese Seite".to_owned() };
-    let wish = format!("ein anderes Programm öffnen ({scheme}-Link)");
+    let page = if page.starts_with("http") { page } else { state::tr("Diese Seite", "This page").to_owned() };
+    let wish = if state::locale() == "de" { format!("ein anderes Programm öffnen ({scheme}-Link)") } else { format!("open another program ({scheme} link)") };
     ask(browser, &page, None, wish, Reply::Program(url));
 }
 

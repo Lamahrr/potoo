@@ -58,9 +58,21 @@ const bird = (() => {
     const pen = document.createElement('canvas').getContext('2d');
     const pick = list => list[Math.floor(Math.random() * list.length)];
     const day = () => { const hour = new Date().getHours(); return hour >= 8 && hour < 17; };
-    const eaten = () => total.toLocaleString('de-DE');
+    const eaten = () => total.toLocaleString(LOCALE);
 
-    const LINES = {
+    const LINES = EN ? {
+        night: ['Finally dark. Where to?', 'Best time of the day.', 'I’m awake. So are you, I see.', 'The night is ours.'],
+        evening: ['Good evening. I’m just getting going.', 'Done for the day? I’m just starting.', 'So, what are we watching tonight?'],
+        morning: ['Light already? I was just off to bed.', 'Good morning. Good night.', 'You get up, I go to sleep.'],
+        day: ['Shhh. I’m a branch.', 'No bird here.', 'zzz …', 'Please click quietly.'],
+        woken: ['Hm? I never left.', 'Yes, yes. I’m awake.', 'Who left the light on?'],
+        fed: ['Gulp.', 'Tastes like banner ad.', 'Another one?', 'Mlem.', 'Usually I only eat pop-ups.'],
+        camouflage: ['…', 'Just a branch here.', 'Creak.'],
+        caught: ['Uh. Hello.', 'You saw nothing.', 'I was a branch the whole time!', 'Drat. Caught.'],
+        heavy: ['It creaks. Feel that?', 'Do you really need all of them?', 'This branch wasn’t built for that.'],
+        help: ['I can’t take any more!', 'Close something. Please.', 'It’s about to snap!'],
+        secret: ['You only see a branch. So do I.', 'Anything happen? I don’t remember a thing.'],
+    } : {
         night: ['Endlich dunkel. Wo geht’s hin?', 'Beste Zeit des Tages.', 'Ich bin wach. Du auch, wie ich merke.', 'Die Nacht gehört uns.'],
         evening: ['Guten Abend. Ich komm gerade erst in Fahrt.', 'Feierabend. Für dich. Ich fang jetzt an.', 'Na, was schauen wir heute?'],
         morning: ['Schon hell? Ich wollte grad ins Bett.', 'Guten Morgen. Gute Nacht.', 'Du stehst auf, ich geh schlafen.'],
@@ -75,13 +87,13 @@ const bird = (() => {
     };
     function greeting() {
         const hour = new Date().getHours();
-        if (tabs >= 40) return `${tabs} Tabs. ${pick(LINES.help)}`;
-        if (tabs >= 20) return `${tabs} Tabs. ${pick(LINES.heavy)}`;
+        if (tabs >= 40) return `${tabs} ${T('Tabs', 'tabs')}. ${pick(LINES.help)}`;
+        if (tabs >= 20) return `${tabs} ${T('Tabs', 'tabs')}. ${pick(LINES.heavy)}`;
         if (today >= 20 && hour >= 17 && Math.random() < .5) return full();
-        if (total >= 100 && Math.random() < .4) return pick([`${eaten()} Mal Werbung gefressen. Ich bin satt.`, `Bisher verputzt: ${eaten()} Anzeigen.`]);
+        if (total >= 100 && Math.random() < .4) return pick(EN ? [`Ate ${eaten()} ads so far. I’m full.`, `Gobbled up so far: ${eaten()} ads.`] : [`${eaten()} Mal Werbung gefressen. Ich bin satt.`, `Bisher verputzt: ${eaten()} Anzeigen.`]);
         return pick(hour >= 22 || hour < 5 ? LINES.night : hour >= 17 ? LINES.evening : hour < 10 ? LINES.morning : LINES.day);
     }
-    const full = () => today ? `Heute ${today.toLocaleString('de-DE')} gefressen. Bin satt.` : 'Heute noch nichts gefressen. Hunger.';
+    const full = () => today ? T(`Heute ${today.toLocaleString(LOCALE)} gefressen. Bin satt.`, `Ate ${today.toLocaleString(LOCALE)} today. I’m full.`) : T('Heute noch nichts gefressen. Hunger.', 'Nothing eaten today. Hungry.');
     function say(words, ms) {
         clearTimeout(quiet);
         says.textContent = words.replace(/([.!?]) (?=\S)/g, '$1\n');   // One line for each sentence, so the bubble fits

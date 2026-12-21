@@ -725,6 +725,49 @@ await test('master password: set, lock, wrong, right, remove', async () => {
 });
 fs.writeFileSync(`${data}/expected`, JSON.stringify((await vault()).count));
 }
+if (part === 'englisch') {
+// --- On an English system nothing German is left anywhere ---
+const key = (...keys) => execFileSync('xdotool', ['key', ...keys]);
+const GERMAN = /[äöüÄÖÜß„]|\b(und|oder|nicht|noch|kein|keine|der|die|das|dein|deine|ist|sind|wird|mit|für|auf|von|zum|Seite|Tab schließen|Lesezeichen|Verlauf|Einstellungen|Suchen|Passwort|Passwörter|Strg|Umschalt|Löschen|Werbung|Werbeblocker|Vogel|Ast|Ausprobieren|Anmelden|Erlauben|Ablehnen|Fertig|Gestern|Heute)\b/;
+const leftovers = async where => {
+    const texts = JSON.parse(await shell(`(() => {
+        const out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+        for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+            if (node.nodeType === Node.TEXT_NODE) { if (!node.parentElement.closest('script, style')) out.push(node.textContent); continue; }
+            for (const name of ['title', 'placeholder', 'aria-label']) if (node.getAttribute(name)) out.push(node.getAttribute(name));
+            for (const place of ['::before', '::after']) { const words = getComputedStyle(node, place).content; if (words.startsWith('"')) out.push(words); }
+        }
+        return JSON.stringify(out);
+    })()`));
+    const german = texts.filter(text => GERMAN.test(text));
+    if (german.length) throw new Error(`${where}: ${german.slice(0, 6).join(' | ')}`);
+};
+await test('the start page speaks English', async () => {
+    equal(await shell('EN'), true);
+    key('ctrl+t'); await sleep(700); await leftovers('start'); picture('50-englisch');
+    key('Escape'); await sleep(300);
+});
+await test('library and settings speak English', async () => {
+    await act({ action: 'openLibrary' }); await sleep(500);
+    for (const view of ['bookmarks', 'history', 'passwords', 'extensions', 'settings']) {
+        await shell(`document.querySelector('[data-view=${view}]').click(); 0`); await sleep(600);
+        await leftovers(view);
+        equal(await shell(`$('library').hidden`), false);
+        if (view === 'settings') picture('51-englisch-einstellungen');
+    }
+    await shell(`$('closeLibrary').click(); 0`); await sleep(300);
+});
+await test('menus, find and questions speak English', async () => {
+    await shell(`shell.tabMenu(${start}, 100); 0`); await sleep(200); await leftovers('tab menu');
+    await shell(`document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); 0`);
+    await shell('shell.find(); 0'); await sleep(300); await leftovers('find'); key('Escape'); await sleep(300);
+    await page(`Notification.requestPermission(); 0`);
+    const wish = await until('question', async () => (await shell(`$('ask').hidden ? '' : $('wish').textContent`)));
+    equal(wish, `${site} wants to send you notifications`);
+    await leftovers('question'); picture('52-englisch-frage');
+    await shell(`document.querySelector('[data-answer=deny]').click(); 0`); await sleep(300);
+});
+}
 if (part === 'seiten') {
 const x = (...args) => execFileSync('xdotool', args.map(String)), key = name => x('key', name);
 const at = path => url => url.startsWith(`${site}${path}`);

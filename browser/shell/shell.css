@@ -181,6 +181,9 @@ main.over :is(#sky, #today, #says, #perch, #eggs, #motto) { display: none; }
 #place.insecure::before { content: "Nicht sicher · "; color: light-dark(#b45309, #f5b454); }
 #place.private::before { content: "Privat · "; color: var(--accent); }
 #place.private.insecure::before { content: "Privat · Nicht sicher · "; }
+:lang(en) #place.insecure::before { content: "Not secure · "; }
+:lang(en) #place.private::before { content: "Private · "; }
+:lang(en) #place.private.insecure::before { content: "Private · Not secure · "; }
 #secret { position: relative; z-index: 1; max-width: 480px; margin-top: 28px; color: var(--muted); text-align: center; line-height: 1.6; }
 #secret b { display: block; color: var(--accent); }
 

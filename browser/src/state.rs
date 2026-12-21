@@ -77,6 +77,11 @@ pub fn locale() -> &'static str {
     }
 }
 
+/// Words for the user: German where the system speaks it, English everywhere else.
+pub fn tr(german: &'static str, english: &'static str) -> &'static str {
+    if locale() == "de" { german } else { english }
+}
+
 pub fn switch(command_line: &CommandLine, name: &str) -> String {
     CefString::from(&command_line.switch_value(Some(&CefString::from(name)))).to_string()
 }

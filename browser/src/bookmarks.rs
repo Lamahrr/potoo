@@ -107,8 +107,8 @@ pub fn import_brave() -> Option<usize> {
         for (name, root) in data["roots"].as_object().into_iter().flatten() {
             // The bar is where people keep what matters most, so it needs no folder of its own.
             let folder = match name.as_str() {
-                "other" => "Weitere Lesezeichen",
-                "synced" => "Vom Handy",
+                "other" => state::tr("Weitere Lesezeichen", "Other bookmarks"),
+                "synced" => state::tr("Vom Handy", "From your phone"),
                 _ => "",
             };
             collect(root, folder, &mut found);

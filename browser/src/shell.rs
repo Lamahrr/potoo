@@ -996,7 +996,7 @@ fn suggest(query: &str) -> Value {
     let mut open = Vec::new();
     let address = history::as_address(query);
     if let Some(url) = &address {
-        list.push(json!({ "title": query, "note": "Öffnen", "url": url }));
+        list.push(json!({ "title": query, "note": state::tr("Öffnen", "Open"), "url": url }));
     }
     if !query.is_empty() {
         let needle = query.to_lowercase();
@@ -1007,7 +1007,7 @@ fn suggest(query: &str) -> Value {
         for tab in others.unwrap_or_default() {
             let hit = format!("{} {}", tab.title, tab.url).to_lowercase().contains(&needle);
             if hit && list.len() < 4 {
-                list.push(json!({ "title": tab.title, "note": "Offener Tab", "tab": tab.id }));
+                list.push(json!({ "title": tab.title, "note": state::tr("Offener Tab", "Open tab"), "tab": tab.id }));
                 open.push(tab.url);
             }
         }
@@ -1017,7 +1017,7 @@ fn suggest(query: &str) -> Value {
             let url = item["url"].as_str().unwrap_or_default().to_owned();
             let known = open.iter().chain(&address).any(|known| known.trim_end_matches('/') == url.trim_end_matches('/'));
             if !known {
-                list.push(json!({ "title": item["title"], "note": "Lesezeichen", "url": url }));
+                list.push(json!({ "title": item["title"], "note": state::tr("Lesezeichen", "Bookmark"), "url": url }));
                 open.push(url);
             }
         }
@@ -1030,7 +1030,7 @@ fn suggest(query: &str) -> Value {
         }
     }
     if !query.is_empty() && !query.contains("://") {
-        let note = format!("Suche mit {}", settings::search_engine().0);
+        let note = format!("{} {}", state::tr("Suche mit", "Search with"), settings::search_engine().0);
         let search = json!({ "title": query, "note": note, "url": search_url(query) });
         // Plain words search first; history is one key press away.
         let place = if address.is_some() { list.len() } else { 0 };
@@ -1245,10 +1245,10 @@ fn act(message: &Value) -> Option<()> {
             let host = with(|shell| shell.view.clone())?.browser()?.host()?;
             let mut kinds = CefStringList::new();
             kinds.append(".csv");
-            host.run_file_dialog(FileDialogMode::OPEN, Some(&"Passwörter übernehmen".into()), None, Some(&mut kinds), Some(&mut ReadCsv::new()));
+            host.run_file_dialog(FileDialogMode::OPEN, Some(&state::tr("Passwörter übernehmen", "Import passwords").into()), None, Some(&mut kinds), Some(&mut ReadCsv::new()));
         }
         "exportCsv" => {
-            let path = downloads::folder().join("Passwörter.csv");
+            let path = downloads::folder().join(state::tr("Passwörter.csv", "Passwords.csv"));
             let done = vault::export_csv(&path);
             run(&format!("shell.exported({}, {done})", json!(path.to_string_lossy())));
         }
@@ -1812,9 +1812,9 @@ wrap_display_handler! {
         ) {
             change(browser, |tab| {
                 tab.live = match (has_video_access != 0, has_audio_access != 0) {
-                    (true, true) => "Bild und Ton werden aufgenommen",
-                    (true, false) => "Bild wird aufgenommen",
-                    (false, true) => "Ton wird aufgenommen",
+                    (true, true) => state::tr("Bild und Ton werden aufgenommen", "Picture and sound are being recorded"),
+                    (true, false) => state::tr("Bild wird aufgenommen", "Picture is being recorded"),
+                    (false, true) => state::tr("Ton wird aufgenommen", "Sound is being recorded"),
                     (false, false) => "",
                 };
             });
@@ -2051,6 +2051,7 @@ wrap_scheme_handler_factory! {
                 "" | "menu" => ("text/html", include_str!("../shell/index.html")),
                 "shell.css" => ("text/css", include_str!("../shell/shell.css")),
                 "antics.js" => ("text/javascript", include_str!("../shell/antics.js")),
+                "lang.js" => ("text/javascript", include_str!("../shell/lang.js")),
                 "bird.js" => ("text/javascript", include_str!("../shell/bird.js")),
                 "shell.js" => ("text/javascript", include_str!("../shell/shell.js")),
                 _ => return None,

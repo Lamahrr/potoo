@@ -5,21 +5,21 @@
 // --- Words it reacts to while the user types. All of it stays in this window. ---
 // `behind` is drawn behind the body, `front` in front of it, in the coordinates of BIRD.
 const WORDS = [
-    { name: 'Regenschirm', word: 'wetter', match: /wetter|regen(?!t)|\bweather\b|\brain\b/i, says: ['Ich bleib trocken. Du?', 'Schirm hab ich. Und du so?'],
+    { name: 'Regenschirm', label: T('Regenschirm', 'Umbrella'), word: T('wetter', 'weather'), match: /wetter|regen(?!t)|\bweather\b|\brain\b/i, says: T(['Ich bleib trocken. Du?', 'Schirm hab ich. Und du so?'], ['I stay dry. You?', 'Got my umbrella. And you?']),
         behind: '<g class="rain" stroke="#9cc4ff" stroke-width="5" stroke-linecap="round"><path d="M-20-150l-6 22M40-170l-6 22M100-150l-6 22M170-172l-6 22M232-148l-6 22"/><path d="M8-160l-6 22M72-146l-6 22M136-162l-6 22M202-150l-6 22M262-168l-6 22"/></g><g transform="rotate(9 104 150)"><path d="M104-62V170" stroke="#f3edff" stroke-width="7" stroke-linecap="round"/><path d="M-16 8C-8-78 216-78 224 8Q194-12 164 8Q134-12 104 8Q74-12 44 8Q14-12-16 8Z" fill="#ff6f91"/><path d="M44 8C48-40 80-58 104-58C128-58 160-40 164 8Q134-12 104 8Q74-12 44 8Z" fill="#ffd1dc"/></g>' },
-    { name: 'Pizza', word: 'pizza', match: /pizza/i, says: ['Das Stück gehört jetzt mir.', 'Welche Pizza? Hier war keine Pizza.'],
+    { name: 'Pizza', label: T('Pizza', 'Pizza'), word: T('pizza', 'pizza'), match: /pizza/i, says: T(['Das Stück gehört jetzt mir.', 'Welche Pizza? Hier war keine Pizza.'], ['This slice is mine now.', 'What pizza? There was no pizza.']),
         front: '<g class="stolen"><path d="M208 98L290 70Q302 102 286 134Z" fill="#ffd45e"/><path d="M290 70Q302 102 286 134L298 138Q318 102 301 64Z" fill="#d98a3d"/><circle cx="262" cy="94" r="8.5" fill="#d9413b"/><circle cx="272" cy="116" r="7.5" fill="#d9413b"/><circle cx="238" cy="103" r="5.5" fill="#d9413b"/><path d="M252 116q2 20-1 26" stroke="#ffd45e" stroke-width="6" stroke-linecap="round" fill="none"/></g>' },
-    { name: 'Controller', word: 'steam', match: /\bsteam|\bspiel|\bgam(e|ing)|zocken|playstation|\bxbox|nintendo/i, says: ['Eine Runde noch.', 'Player 2 ist bereit.'],
+    { name: 'Controller', label: T('Controller', 'Controller'), word: T('steam', 'steam'), match: /\bsteam|\bspiel|\bgam(e|ing)|zocken|playstation|\bxbox|nintendo/i, says: T(['Eine Runde noch.', 'Player 2 ist bereit.'], ['One more round.', 'Player 2 is ready.']),
         front: '<g transform="translate(2 -30)"><g class="pad"><path d="M128 168C138 160 196 160 206 168C222 178 230 214 216 220C204 224 196 206 186 204H148C138 206 130 224 118 220C104 214 112 178 128 168Z" fill="#1d1830" stroke="#f3edff" stroke-width="4"/><path d="M140 178v16M132 186h16" stroke="#f3edff" stroke-width="6" stroke-linecap="round"/><circle class="b1" cx="190" cy="179" r="5" fill="#ffcf4a"/><circle class="b2" cx="201" cy="188" r="5" fill="#ff6f91"/></g></g>' },
-    { name: 'Kopfhörer', word: 'musik', match: /musik|\bmusic|spotify|\bsongs?\b|playlist/i, says: ['Lauter.', 'Das ist mein Lied.'],
+    { name: 'Kopfhörer', label: T('Kopfhörer', 'Headphones'), word: T('musik', 'music'), match: /musik|\bmusic|spotify|\bsongs?\b|playlist/i, says: T(['Lauter.', 'Das ist mein Lied.'], ['Louder.', 'This is my song.']),
         front: '<path d="M116 66C106 8 172 0 188 40" fill="none" stroke="#f3edff" stroke-width="11" stroke-linecap="round"/><ellipse cx="116" cy="84" rx="18" ry="25" fill="#f3edff"/><ellipse cx="112" cy="84" rx="9" ry="15" fill="#ff6f91"/><g class="notes" fill="#ffcf4a" font-size="38" font-weight="700"><text x="212" y="40">♪</text><text x="236" y="10">♫</text></g>' },
-    { name: 'Kaffee', word: 'kaffee', match: /kaffee|coffee|espresso/i, says: ['Nachtschicht. Schwarz, bitte.', 'Ohne Kaffee bin ich ein Ast.'],
+    { name: 'Kaffee', label: T('Kaffee', 'Coffee'), word: T('kaffee', 'coffee'), match: /kaffee|coffee|espresso/i, says: T(['Nachtschicht. Schwarz, bitte.', 'Ohne Kaffee bin ich ein Ast.'], ['Night shift. Black, please.', 'Without coffee I’m a branch.']),
         front: '<g transform="translate(2 -10)"><path d="M196 154h50v34q0 18-18 18h-14q-18 0-18-18z" fill="#f3edff"/><path d="M246 162q20 0 18 16t-21 12" fill="none" stroke="#f3edff" stroke-width="7"/><ellipse cx="221" cy="155" rx="25" ry="6" fill="#6b3f2a"/><path class="steam" d="M212 142q-8-10 0-18t0-18M230 142q-8-10 0-18t0-18" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="5" stroke-linecap="round"/></g>' },
-    { name: 'Sonnenbrille', word: 'urlaub', match: /urlaub|\bstrand|\bsonne|\bbeach|\bholiday/i, says: ['Nimm mich mit.', 'Sonne ist nicht so meins.'],
+    { name: 'Sonnenbrille', label: T('Sonnenbrille', 'Sunglasses'), word: T('urlaub', 'holiday'), match: /urlaub|\bstrand|\bsonne|\bbeach|\bholiday/i, says: T(['Nimm mich mit.', 'Sonne ist nicht so meins.'], ['Take me with you.', 'Sun isn’t really my thing.']),
         front: '<g class="shades"><path d="M140 58L92 52" stroke="#0f0b1c" stroke-width="8" stroke-linecap="round"/><path d="M130 43H200Q206 100 167 101Q132 100 130 43Z" fill="#0f0b1c" stroke="#8f7fc4" stroke-width="3"/><path d="M146 60l12 24M158 59l7 14" stroke="#fff" stroke-opacity=".5" stroke-width="4" stroke-linecap="round"/></g>' },
-    { name: 'Weihnachtsmütze', word: 'weihnachten', match: /weihnacht|christmas|nikolaus|\bxmas/i, says: ['Ho ho hu-huuu.', 'Ich wünsch mir Motten.'],
+    { name: 'Weihnachtsmütze', label: T('Weihnachtsmütze', 'Santa hat'), word: T('weihnachten', 'christmas'), match: /weihnacht|christmas|nikolaus|\bxmas/i, says: T(['Ho ho hu-huuu.', 'Ich wünsch mir Motten.'], ['Ho ho hoo-hoooo.', 'I’m wishing for moths.']),
         front: '<g><path d="M108 46C104 4 138-30 92-46C62-52 50-28 46-10C70-22 84-14 88 8C90 24 92 36 96 50L182 34C170 2 140-30 100-46Z" fill="#e0405a"/><path d="M100 48Q140 24 182 34" stroke="#fff" stroke-width="18" stroke-linecap="round" fill="none"/><circle cx="46" cy="-4" r="14" fill="#fff"/></g>' },
-    { name: 'Katze', word: 'katze', match: /katze|\bcats?\b/i, says: ['KATZE?! WO?!', 'Das ist nicht witzig.'], scared: true },
+    { name: 'Katze', label: T('Katze', 'Cat'), word: T('katze', 'cat'), match: /katze|\bcats?\b/i, says: T(['KATZE?! WO?!', 'Das ist nicht witzig.'], ['CAT?! WHERE?!', 'That’s not funny.']), scared: true },
 ];
 
 // --- The flying bird ---
@@ -145,7 +145,7 @@ const dark = (() => {
         const moth = document.createElement('button');
         moth.className = 'catch';
         moth.tabIndex = -1;
-        moth.ariaLabel = 'Falter';
+        moth.ariaLabel = T('Falter', 'Moth');
         moth.innerHTML = '<b></b>';
         moth.dataset.at = `${Math.random() * 100} ${Math.random() * 80}`;
         moth.addEventListener('mousedown', event => {
@@ -153,8 +153,8 @@ const dark = (() => {
             if (moth.disabled) return;
             moth.disabled = true;
             caught++;
-            score.textContent = caught === 1 ? 'Ein Falter gefangen' : `${caught} Falter gefangen`;
-            if (caught % 5 === 0) words.textContent = pick(['Läuft bei uns.', 'Wer braucht schon Internet?', 'Noch fünf, dann bin ich satt.', 'Du jagst nicht zum ersten Mal.']);
+            score.textContent = caught === 1 ? T('Ein Falter gefangen', 'One moth caught') : T(`${caught} Falter gefangen`, `${caught} moths caught`);
+            if (caught % 5 === 0) words.textContent = pick(T(['Läuft bei uns.', 'Wer braucht schon Internet?', 'Noch fünf, dann bin ich satt.', 'Du jagst nicht zum ersten Mal.'], ['We’re on a roll.', 'Who needs the internet anyway?', 'Five more, then I’m full.', 'This isn’t your first hunt.']));
             const at = moth.getBoundingClientRect(), beak = animal.querySelector('.beak').getBoundingClientRect();
             for (const move of moth.getAnimations()) move.pause();
             moth.animate([{ transform: 'none' }, { transform: `translate(${beak.left - at.left - 10}px, ${beak.top - at.top - 10}px) scale(.4)` }], { duration: 380, easing: 'ease-in', fill: 'forwards' });
@@ -176,7 +176,7 @@ const dark = (() => {
             shown = true;
             caught = 0;
             score.textContent = '';
-            words.textContent = pick(['Kein Internet. Aber ich hab eine Taschenlampe.', 'Das Netz ist weg. Ich war’s nicht.', 'Funkstille. Fangen wir solange Falter?']);
+            words.textContent = pick(T(['Kein Internet. Aber ich hab eine Taschenlampe.', 'Das Netz ist weg. Ich war’s nicht.', 'Funkstille. Fangen wir solange Falter?'], ['No internet. But I’ve got a torch.', 'The net is gone. Wasn’t me.', 'Radio silence. Catch some moths meanwhile?']));
             room.hidden = false;
             document.getElementById('retry').focus({ focusVisible: false });
             const box = room.getBoundingClientRect();

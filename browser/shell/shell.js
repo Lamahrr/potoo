@@ -26,7 +26,7 @@ const shell = globalThis.shell = {
         $('place').classList.toggle('live', !!tab?.live);
         $('place').classList.toggle('insecure', !!tab?.insecure);
         $('place').classList.toggle('private', !!tab?.private);
-        $('place').title = tab?.live || (tab?.insecure ? 'Nicht verschlüsselt: Andere im Netzwerk können mitlesen' : 'Suchen oder Adresse eingeben (Strg+L)');
+        $('place').title = tab?.live || (tab?.insecure ? T('Nicht verschlüsselt: Andere im Netzwerk können mitlesen', 'Not encrypted: others on the network can read along') : T('Suchen oder Adresse eingeben (Strg+L)', 'Search or enter address (Ctrl+L)'));
         $('settings').classList.toggle('news', !!state.update);
         if (finding !== null && finding !== state.active) endFind(false);
         renderHeader(tab?.question);
@@ -35,18 +35,18 @@ const shell = globalThis.shell = {
         $('reload').disabled = !tab;
         $('mark').disabled = !tab?.site;
         $('mark').ariaPressed = String(!!tab?.marked);
-        $('mark').title = tab?.marked ? 'Lesezeichen entfernen (Strg+D)' : 'Lesezeichen setzen (Strg+D)';
+        $('mark').title = tab?.marked ? T('Lesezeichen entfernen (Strg+D)', 'Remove bookmark (Ctrl+D)') : T('Lesezeichen setzen (Strg+D)', 'Bookmark this page (Ctrl+D)');
         $('mini').hidden = !tab?.video;
         $('mini').ariaPressed = String(tab?.video === 'mini');
-        $('mini').title = tab?.video === 'mini' ? 'Video zurückholen (Alt+P)' : 'Video im Mini-Fenster (Alt+P)';
+        $('mini').title = tab?.video === 'mini' ? T('Video zurückholen (Alt+P)', 'Bring the video back (Alt+P)') : T('Video im Mini-Fenster (Alt+P)', 'Video in mini window (Alt+P)');
         document.body.classList.toggle('calm', !state.antics);
         renderTabs();
         const shield = $('shield');
         shield.disabled = !tab?.site;
         shield.ariaChecked = String(!!tab?.site && !tab.off);
-        shield.lastElementChild.textContent = !tab?.site ? 'Blocker' : tab.off ? 'Blocker aus'
-            : `${tab.blocked.toLocaleString('de-DE')} blockiert`;
-        shield.title = tab?.site ? `Werbeblocker auf ${tab.site}` : '';
+        shield.lastElementChild.textContent = !tab?.site ? 'Blocker' : tab.off ? T('Blocker aus', 'Blocker off')
+            : `${tab.blocked.toLocaleString(LOCALE)} ${T('blockiert', 'blocked')}`;
+        shield.title = tab?.site ? T(`Werbeblocker auf ${tab.site}`, `Ad blocker on ${tab.site}`) : '';
         renderDownloads(state.downloads);
         if (menu) return;
         // The bird in the corner sleeps where it may not hunt.
@@ -58,7 +58,7 @@ const shell = globalThis.shell = {
         }
         // What was not shown yet counts for the next meal.
         if (tab?.id !== hunted.id || tab.blocked < hunted.count) hunted = { time: 0, id: tab?.id, count: 0 };
-        if (tab?.offline && state.antics) dark.show('Nochmal versuchen', () => send('reload')); else if (!demo) dark.hide();
+        if (tab?.offline && state.antics) dark.show(T('Nochmal versuchen', 'Try again'), () => send('reload')); else if (!demo) dark.hide();
         if (!tab && $('palette').hidden) openPalette(false);
         if (tab && !over && !flight.running) $('palette').hidden = true;
     },
@@ -78,7 +78,7 @@ const shell = globalThis.shell = {
     },
     // Downloads are still running while the window is to be closed.
     confirmLeave(count) {
-        $('leave').firstElementChild.textContent = count === 1 ? 'Ein Download läuft noch.' : `${count} Downloads laufen noch.`;
+        $('leave').firstElementChild.textContent = count === 1 ? T('Ein Download läuft noch.', 'A download is still running.') : T(`${count} Downloads laufen noch.`, `${count} downloads are still running.`);
         $('leave').hidden = false;
     },
     menuOpen(open) {
@@ -110,8 +110,8 @@ const shell = globalThis.shell = {
         // paused: until then, this may still be the answer to fewer letters.
         clearTimeout(firstStep);
         if (final && count && !position) firstStep = setTimeout(search, 120, true, true);
-        if (final && !count) $('matches').textContent = 'Nichts gefunden';
-        else if (position && count) $('matches').textContent = `${position} / ${count.toLocaleString('de-DE')}`;
+        if (final && !count) $('matches').textContent = T('Nichts gefunden', 'No matches');
+        else if (position && count) $('matches').textContent = `${position} / ${count.toLocaleString(LOCALE)}`;
         $('find').classList.toggle('none', final && !count);
     },
     pageChanged(tab) {
@@ -128,9 +128,9 @@ const shell = globalThis.shell = {
         if (of === view && query === $('filter').value) renderLibrary(list, more);
     },
     imported(count) {
-        $('note').textContent = count === null ? 'In Brave sind keine Lesezeichen gespeichert.'
-            : count === 0 ? 'Alle Lesezeichen aus Brave sind schon da.'
-            : count === 1 ? 'Ein Lesezeichen übernommen.' : `${count} Lesezeichen übernommen.`;
+        $('note').textContent = count === null ? T('In Brave sind keine Lesezeichen gespeichert.', 'Brave has no bookmarks saved.')
+            : count === 0 ? T('Alle Lesezeichen aus Brave sind schon da.', 'All bookmarks from Brave are already here.')
+            : count === 1 ? T('Ein Lesezeichen übernommen.', 'One bookmark imported.') : T(`${count} Lesezeichen übernommen.`, `${count} bookmarks imported.`);
         if (view) load();
     },
     passwords(query, data) { if (view === 'passwords' && query === $('filter').value) renderPasswords(data); },
@@ -138,33 +138,33 @@ const shell = globalThis.shell = {
     saved(good) {
         if (view !== 'passwords') return;
         load();
-        $('note').textContent = good ? 'Gespeichert.' : 'Das ließ sich nicht speichern. Stimmt die Adresse?';
+        $('note').textContent = good ? T('Gespeichert.', 'Saved.') : T('Das ließ sich nicht speichern. Stimmt die Adresse?', 'That could not be saved. Is the address right?');
     },
     invented(word) { const field = document.querySelector('.newLogin [name=password]'); if (field) { field.type = 'text'; field.value = word; } },
     unlocked(good) {
         if (view !== 'passwords') return;
         if (good) { $('note').textContent = ''; return load(); }
         const field = document.querySelector('.unlock input');
-        $('note').textContent = 'Das war nicht das richtige Hauptpasswort.';
+        $('note').textContent = T('Das war nicht das richtige Hauptpasswort.', 'That was not the right master password.');
         field.disabled = false; field.select();
     },
     masterSet(good, on) {
         if (view !== 'passwords') return;
         if (good) load();
-        $('note').textContent = !good ? 'Das alte Hauptpasswort stimmt nicht.' : on ? 'Hauptpasswort gesetzt. Merk es dir gut: Ohne das kommt niemand mehr an die Passwörter.' : 'Hauptpasswort entfernt.';
+        $('note').textContent = !good ? T('Das alte Hauptpasswort stimmt nicht.', 'The old master password is wrong.') : on ? T('Hauptpasswort gesetzt. Merk es dir gut: Ohne das kommt niemand mehr an die Passwörter.', 'Master password set. Remember it well: without it, nobody gets to the passwords any more.') : T('Hauptpasswort entfernt.', 'Master password removed.');
     },
     passwordsImported(result) {
         const [count, locked] = result ?? [0, 0];
         load();
-        $('note').textContent = !result ? 'In Brave sind keine Passwörter gespeichert.'
-            : (count === 1 ? 'Ein Passwort übernommen.' : count ? `${count} Passwörter übernommen.` : locked ? '' : 'Alle Passwörter aus Brave sind schon da.')
-            + (locked ? ` ${locked === 1 ? 'Eins liegt' : `${locked} liegen`} im Passwortspeicher des Systems: In Brave exportieren, dann „Aus CSV-Datei“.` : '');
+        $('note').textContent = !result ? T('In Brave sind keine Passwörter gespeichert.', 'Brave has no passwords saved.')
+            : (count === 1 ? T('Ein Passwort übernommen.', 'One password imported.') : count ? T(`${count} Passwörter übernommen.`, `${count} passwords imported.`) : locked ? '' : T('Alle Passwörter aus Brave sind schon da.', 'All passwords from Brave are already here.'))
+            + (locked ? T(` ${locked === 1 ? 'Eins liegt' : `${locked} liegen`} im Passwortspeicher des Systems: In Brave exportieren, dann „Aus CSV-Datei“.`, ` ${locked === 1 ? 'One is' : `${locked} are`} in the system’s password store: export them in Brave, then “From CSV file”.`) : '');
     },
     csvImported(count) {
         load();
-        $('note').textContent = count === null ? 'In dieser Datei habe ich keine Passwörter gefunden.' : `${count} ${count === 1 ? 'Passwort' : 'Passwörter'} übernommen. Lösch die Datei jetzt, sie ist nicht verschlüsselt.`;
+        $('note').textContent = count === null ? T('In dieser Datei habe ich keine Passwörter gefunden.', 'I found no passwords in this file.') : T(`${count} ${count === 1 ? 'Passwort' : 'Passwörter'} übernommen. Lösch die Datei jetzt, sie ist nicht verschlüsselt.`, `${count} ${count === 1 ? 'password' : 'passwords'} imported. Delete the file now, it is not encrypted.`);
     },
-    exported(path, good) { $('note').textContent = good ? `Gespeichert als ${path}. Nicht verschlüsselt, also danach löschen.` : 'Das hat nicht geklappt.'; },
+    exported(path, good) { $('note').textContent = good ? T(`Gespeichert als ${path}. Nicht verschlüsselt, also danach löschen.`, `Saved as ${path}. Not encrypted, so delete it afterwards.`) : T('Das hat nicht geklappt.', 'That did not work.'); },
     settings(data) { if (view === 'settings') renderSettings(data); },
     start(total, eatenToday, pages) {
         if (!$('palette').classList.contains('scene') || secret || demo || flight.running) return;
@@ -184,15 +184,15 @@ const shell = globalThis.shell = {
     isDefault(yes) {
         if (view !== 'settings') return;
         $('makeDefault').disabled = yes;
-        $('makeDefault').textContent = yes ? 'Ist Standard' : 'Als Standard festlegen';
+        $('makeDefault').textContent = yes ? T('Ist Standard', 'Is the default') : T('Als Standard festlegen', 'Make default');
     },
     // Something that was started on the settings page has ended.
     told(what, good) {
         const words = {
-            lists: good ? 'Filterlisten sind aktuell.' : 'Filterlisten konnten nicht geladen werden.',
-            update: good ? 'Nach Updates gesucht.' : 'Keine Antwort. Besteht eine Internetverbindung?',
-            start: good ? 'Das Update läuft in einem eigenen Fenster.' : 'Das Update ließ sich nicht starten.',
-            default: good ? 'Potoo ist jetzt dein Standardbrowser.' : 'Das hat nicht geklappt. Lege Potoo in den Systemeinstellungen fest.',
+            lists: good ? T('Filterlisten sind aktuell.', 'Filter lists are up to date.') : T('Filterlisten konnten nicht geladen werden.', 'Filter lists could not be loaded.'),
+            update: good ? T('Nach Updates gesucht.', 'Checked for updates.') : T('Keine Antwort. Besteht eine Internetverbindung?', 'No answer. Are you online?'),
+            start: good ? T('Das Update läuft in einem eigenen Fenster.', 'The update runs in a window of its own.') : T('Das Update ließ sich nicht starten.', 'The update could not be started.'),
+            default: good ? T('Potoo ist jetzt dein Standardbrowser.', 'Potoo is now your default browser.') : T('Das hat nicht geklappt. Lege Potoo in den Systemeinstellungen fest.', 'That did not work. Choose Potoo in the system settings.'),
         };
         if (view !== 'settings') return;
         send('settings');
@@ -232,33 +232,33 @@ function renderHeader(next = state.tabs.find(tab => tab.id === state.active)?.qu
     $('place').hidden = !!question || finding !== null;
     if (!question || same) return;
     const [deny, allow, later] = $('ask').querySelectorAll('button'), { login, users, pick, count } = question;
-    $('ask').querySelector('bdi').textContent = pick ? 'Klick an, was weg soll' : question.site;
+    $('ask').querySelector('bdi').textContent = pick ? T('Klick an, was weg soll', 'Click what should go') : question.site;
     later.hidden = !!pick;
     if (pick) {
         $('who').hidden = true;
         deny.hidden = !count;
-        deny.textContent = 'Rückgängig'; allow.textContent = 'Fertig';
-        $('wish').lastElementChild.textContent = count ? ` · ${count} ausgeblendet` : '';
-        $('wish').title = 'Pfeil hoch: größeres Stück, Pfeil runter: kleineres, Rücktaste: rückgängig, Esc: fertig';
+        deny.textContent = T('Rückgängig', 'Undo'); allow.textContent = T('Fertig', 'Done');
+        $('wish').lastElementChild.textContent = count ? T(` · ${count} ausgeblendet`, ` · ${count} hidden`) : '';
+        $('wish').title = T('Pfeil hoch: größeres Stück, Pfeil runter: kleineres, Rücktaste: rückgängig, Esc: fertig', 'Arrow up: bigger piece, arrow down: smaller, Backspace: undo, Esc: done');
         if (count > before && state.antics) hunt(corner, 1);
         return;
     }
     deny.hidden = !!login && login !== 'save';
     $('who').hidden = login !== 'fill' || users.length < 2;
-    deny.textContent = login ? 'Nie' : 'Ablehnen';
-    allow.textContent = { fill: 'Ausfüllen', save: 'Merken', change: 'Ändern', invent: 'Ja, bitte', locked: 'Entsperren' }[login] ?? 'Erlauben';
+    deny.textContent = login ? T('Nie', 'Never') : T('Ablehnen', 'Deny');
+    allow.textContent = (EN ? { fill: 'Fill in', save: 'Save', change: 'Update', invent: 'Yes, please', locked: 'Unlock' } : { fill: 'Ausfüllen', save: 'Merken', change: 'Ändern', invent: 'Ja, bitte', locked: 'Entsperren' })[login] ?? T('Erlauben', 'Allow');
     if (login) {
-        const who = users[0] || 'ohne Namen';
-        $('who').replaceChildren(...users.map((user, i) => make('option', user || 'ohne Namen', { value: i })));
+        const who = users[0] || T('ohne Namen', 'no name');
+        $('who').replaceChildren(...users.map((user, i) => make('option', user || T('ohne Namen', 'no name'), { value: i })));
         $('wish').lastElementChild.textContent = {
-            fill: users.length > 1 ? ' · Anmelden als' : ` · Anmelden als ${who}?`,
-            save: ` · Passwort für ${users[0] || 'diese Seite'} merken?`, change: ` · Neues Passwort für ${users[0] || 'diese Seite'} merken?`,
-            invent: ' · Soll ich ein starkes Passwort ausdenken?', locked: ' · Deine Passwörter sind gesperrt',
+            fill: users.length > 1 ? T(' · Anmelden als', ' · Sign in as') : T(` · Anmelden als ${who}?`, ` · Sign in as ${who}?`),
+            save: T(` · Passwort für ${users[0] || 'diese Seite'} merken?`, ` · Save the password for ${users[0] || 'this site'}?`), change: T(` · Neues Passwort für ${users[0] || 'diese Seite'} merken?`, ` · Save the new password for ${users[0] || 'this site'}?`),
+            invent: T(' · Soll ich ein starkes Passwort ausdenken?', ' · Shall I make up a strong password?'), locked: T(' · Deine Passwörter sind gesperrt', ' · Your passwords are locked'),
         }[login];
         $('wish').title = $('wish').textContent;
         return;
     }
-    $('wish').lastElementChild.textContent = ` möchte ${question.wish}`;
+    $('wish').lastElementChild.textContent = T(` möchte ${question.wish}`, ` wants to ${question.wish}`);
     $('wish').title = $('wish').textContent;
 }
 $('ask').addEventListener('click', event => {
@@ -301,7 +301,7 @@ function makeRow(id) {
     const row = document.createElement('div');
     row.className = 'row';
     row.role = 'tab';
-    row.innerHTML = '<i></i><span></span><button class="x" aria-label="Tab schließen"><svg viewBox="0 0 16 16"><path d="m5 5 6 6m0-6-6 6"/></svg></button>';
+    row.innerHTML = `<i></i><span></span><button class="x" aria-label="${T('Tab schließen', 'Close tab')}"><svg viewBox="0 0 16 16"><path d="m5 5 6 6m0-6-6 6"/></svg></button>`;
     row.addEventListener('mousedown', event => {
         if (event.button === 1) { event.preventDefault(); send('closeTab', { id }); }
         if (event.button === 0 && !event.target.closest('.x')) { if (view) closeLibrary(); closePalette(); send('select', { id }); dragged = id; }
@@ -333,8 +333,8 @@ function openTabMenu(id, y) {
     if (!tab) return;
     menuFor = id;
     const entry = name => $('tabMenu').querySelector(`[data-command=${name}]`);
-    entry('pin').textContent = tab.pinned ? 'Nicht mehr anheften' : 'Anheften';
-    entry('mute').textContent = tab.muted ? 'Ton an' : 'Ton aus';
+    entry('pin').textContent = tab.pinned ? T('Nicht mehr anheften', 'Unpin') : T('Anheften', 'Pin');
+    entry('mute').textContent = tab.muted ? T('Ton an', 'Unmute') : T('Ton aus', 'Mute');
     entry('mute').disabled = tab.asleep;
     entry('closeOthers').disabled = !state.tabs.some(other => other.id !== id && !other.pinned);
     $('tabMenu').hidden = false;
@@ -366,7 +366,7 @@ function renderTabs() {
         row.classList.toggle('muted', tab.muted);
         row.classList.toggle('private', tab.private);
         row.classList.toggle('asleep', tab.asleep);
-        const name = tab.title || tab.site || 'Neuer Tab';
+        const name = tab.title || tab.site || T('Neuer Tab', 'New tab');
         row.classList.toggle('active', tab.id === state.active);
         row.classList.toggle('loading', tab.loading);
         if (row !== brooding) brood(row, tab.loading && state.antics);
@@ -395,19 +395,19 @@ let running = 0;
 const icon = path => `<svg viewBox="0 0 16 16"><path d="${path}"/></svg>`;
 const size = bytes => {
     const unit = bytes >= 1e9 ? [1e9, 'GB'] : bytes >= 1e6 ? [1e6, 'MB'] : [1e3, 'KB'];
-    return `${(bytes / unit[0]).toLocaleString('de-DE', { maximumFractionDigits: unit[0] === 1e3 ? 0 : 1 })} ${unit[1]}`;
+    return `${(bytes / unit[0]).toLocaleString(LOCALE, { maximumFractionDigits: unit[0] === 1e3 ? 0 : 1 })} ${unit[1]}`;
 };
 const left = seconds => seconds < 60 ? `${Math.ceil(seconds)} s` : seconds < 3600 ? `${Math.round(seconds / 60)} min`
-    : `${(seconds / 3600).toLocaleString('de-DE', { maximumFractionDigits: 1 })} h`;
+    : `${(seconds / 3600).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} h`;
 function makeFile(id) {
     const row = document.createElement('div');
     row.className = 'file';
     row.innerHTML = `<div><span></span><small></small></div>
-        <button data-command="pause" aria-label="Anhalten" title="Anhalten">${icon('M6 4v8m4-8v8')}</button>
-        <button data-command="resume" aria-label="Fortsetzen" title="Fortsetzen">${icon('m6 4 6 4-6 4z')}</button>
-        <button data-command="folder" aria-label="Im Ordner zeigen" title="Im Ordner zeigen">${icon('M2.5 12.5v-9h4l1.5 2h5.5v7z')}</button>
-        <button data-command="cancel" aria-label="Abbrechen" title="Abbrechen">${icon('m5 5 6 6m0-6-6 6')}</button>
-        <button data-command="forget" aria-label="Aus der Liste entfernen" title="Aus der Liste entfernen">${icon('m5 5 6 6m0-6-6 6')}</button><hr>`;
+        <button data-command="pause" aria-label="${T('Anhalten', 'Pause')}" title="${T('Anhalten', 'Pause')}">${icon('M6 4v8m4-8v8')}</button>
+        <button data-command="resume" aria-label="${T('Fortsetzen', 'Resume')}" title="${T('Fortsetzen', 'Resume')}">${icon('m6 4 6 4-6 4z')}</button>
+        <button data-command="folder" aria-label="${T('Im Ordner zeigen', 'Show in folder')}" title="${T('Im Ordner zeigen', 'Show in folder')}">${icon('M2.5 12.5v-9h4l1.5 2h5.5v7z')}</button>
+        <button data-command="cancel" aria-label="${T('Abbrechen', 'Cancel')}" title="${T('Abbrechen', 'Cancel')}">${icon('m5 5 6 6m0-6-6 6')}</button>
+        <button data-command="forget" aria-label="${T('Aus der Liste entfernen', 'Remove from the list')}" title="${T('Aus der Liste entfernen', 'Remove from the list')}">${icon('m5 5 6 6m0-6-6 6')}</button><hr>`;
     row.addEventListener('click', event => {
         const command = event.target.closest('button')?.dataset.command ?? (row.dataset.state === 'done' ? 'open' : null);
         if (command) send('download', { command, id });
@@ -427,9 +427,9 @@ function renderDownloads(list) {
         row.title = item.name;
         row.querySelector('span').textContent = item.name;
         row.querySelector('small').textContent = {
-            running: [item.total ? `${size(item.received)} von ${size(item.total)}` : size(item.received),
+            running: [item.total ? T(`${size(item.received)} von ${size(item.total)}`, `${size(item.received)} of ${size(item.total)}`) : size(item.received),
                 item.total && item.speed ? left((item.total - item.received) / item.speed) : ''].filter(Boolean).join(' · '),
-            paused: 'Angehalten', done: size(item.received), failed: 'Fehlgeschlagen',
+            paused: T('Angehalten', 'Paused'), done: size(item.received), failed: T('Fehlgeschlagen', 'Failed'),
         }[item.state];
         row.style.setProperty('--part', active ? part : 0);
         const shown = { running: ['pause', 'cancel'], paused: ['resume', 'cancel'], done: ['folder', 'forget'], failed: ['forget'] }[item.state];
@@ -444,7 +444,7 @@ function renderDownloads(list) {
     loads.classList.toggle('running', running > 0);
     loads.classList.toggle('unknown', running > 0 && percent === null);
     if (percent === null) loads.style.removeProperty('--part'); else loads.style.setProperty('--part', percent);
-    loads.lastElementChild.textContent = !running ? 'Downloads' : percent === null ? 'Lädt …' : `Lädt … ${percent} %`;
+    loads.lastElementChild.textContent = !running ? 'Downloads' : percent === null ? T('Lädt …', 'Loading …') : T(`Lädt … ${percent} %`, `Loading … ${percent}%`);
     if (!running && !$('leave').hidden) stay();
 }
 function stay() {
@@ -495,7 +495,7 @@ function openPalette(abovePage, isSecret = false, scene = true) {
     secret = isSecret;
     $('secret').hidden = !secret;
     $('palette').classList.toggle('secret', secret);
-    $('query').placeholder = secret ? 'Privat suchen oder Adresse eingeben' : 'Suchen oder Adresse eingeben';
+    $('query').placeholder = secret ? T('Privat suchen oder Adresse eingeben', 'Search privately or enter address') : T('Suchen oder Adresse eingeben', 'Search or enter address');
     covered = false;
     $('palette').classList.toggle('over', !scene);
     $('palette').classList.toggle('scene', scene);
@@ -571,7 +571,7 @@ function stage(open) {
     $('query').value = '';
     results = [];
     renderResults();
-    $('query').placeholder = 'Nur zum Ausprobieren. Esc führt zurück';
+    $('query').placeholder = T('Nur zum Ausprobieren. Esc führt zurück', 'Just trying it out. Esc goes back');
 }
 function endDemo() {
     demo = false;
@@ -592,24 +592,24 @@ function typeOut(words, then) {
     if (then) setTimeout(() => { if (demo) then(); }, 900 + words.length * 130);
 }
 const TRICKS = [
-    ['Werbung fangen', () => hunt(corner, 37)],
-    ['Bin satt', () => { stage(1); bird.full(); }],
-    ['Tab ausbrüten', () => {
+    [T('Werbung fangen', 'Catch ads'), () => hunt(corner, 37)],
+    [T('Bin satt', 'Full up'), () => { stage(1); bird.full(); }],
+    [T('Tab ausbrüten', 'Hatch a tab'), () => {
         const row = brooding = $('tabs').firstElementChild ?? $('new');
         brood(row, true);
         setTimeout(() => { brood(row, false); brooding = null; }, 3000);
     }],
-    ['Abflug', () => { stage(1); typeOut('potoo', () => pick({ title: 'potoo' })); }],
-    ['Tarnung', () => { stage(1); setTimeout(() => { if (demo) bird.camouflage(); }, 900); }],
-    ['24 Tabs', () => stage(24)],
-    ['43 Tabs', () => stage(43)],
-    ['Kein Internet', () => {
+    [T('Abflug', 'Take off'), () => { stage(1); typeOut('potoo', () => pick({ title: 'potoo' })); }],
+    [T('Tarnung', 'Disguise'), () => { stage(1); setTimeout(() => { if (demo) bird.camouflage(); }, 900); }],
+    [T('24 Tabs', '24 tabs'), () => stage(24)],
+    [T('43 Tabs', '43 tabs'), () => stage(43)],
+    [T('Kein Internet', 'No internet'), () => {
         hideLibrary();
         demo = true;
         $('palette').hidden = true;
-        dark.show('Zurück', endDemo);
+        dark.show(T('Zurück', 'Back'), endDemo);
     }],
-    ...WORDS.map(entry => [entry.name, () => { stage(1); typeOut(entry.word); }]),
+    ...WORDS.map(entry => [entry.label, () => { stage(1); typeOut(entry.word); }]),
 ];
 function tricks() {
     const list = make('div', '', { className: 'tricks' });
@@ -674,15 +674,15 @@ function closeLibrary() {
 const dayOf = date => {
     const today = new Date(), yesterday = new Date();
     yesterday.setDate(today.getDate() - 1);
-    return date.toDateString() === today.toDateString() ? 'Heute' : date.toDateString() === yesterday.toDateString() ? 'Gestern'
-        : date.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+    return date.toDateString() === today.toDateString() ? T('Heute', 'Today') : date.toDateString() === yesterday.toDateString() ? T('Gestern', 'Yesterday')
+        : date.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
 };
 function renderLibrary(list, more) {
     const groups = new Map();
     for (const item of list) {
         const date = new Date(item.last * 1000);
         const group = view === 'history' ? dayOf(date) : item.folder ?? '';
-        item.note = view === 'history' ? date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+        item.note = view === 'history' ? date.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : '';
         if (!groups.has(group)) groups.set(group, []);
         groups.get(group).push(item);
     }
@@ -694,9 +694,9 @@ function renderLibrary(list, more) {
         return [...(name ? [title] : []), ...groups.get(name).map(makePage)];
     }));
     const hint = document.createElement('p');
-    if (!list.length) hint.textContent = $('filter').value ? 'Nichts gefunden.'
-        : view === 'history' ? 'Noch keine besuchten Seiten.' : view === 'extensions' ? 'Noch keine Erweiterungen.' : 'Noch keine Lesezeichen. Strg+D merkt sich die offene Seite.';
-    if (more) hint.textContent = 'Ältere Seiten findest du über das Suchfeld.';
+    if (!list.length) hint.textContent = $('filter').value ? T('Nichts gefunden.', 'Nothing found.')
+        : view === 'history' ? T('Noch keine besuchten Seiten.', 'No visited pages yet.') : view === 'extensions' ? T('Noch keine Erweiterungen.', 'No extensions yet.') : T('Noch keine Lesezeichen. Strg+D merkt sich die offene Seite.', 'No bookmarks yet. Ctrl+D keeps the open page.');
+    if (more) hint.textContent = T('Ältere Seiten findest du über das Suchfeld.', 'Older pages turn up when you search.');
     if (!list.length) $('pages').append(newBird(...($('filter').value ? [] : ['asleep'])));
     if (hint.textContent) $('pages').append(hint);
 }
@@ -710,7 +710,7 @@ function leaveFor(url, newTab) {
 function makePage(item) {
     const row = document.createElement('div');
     row.className = 'page';
-    row.innerHTML = '<button class="open"><b></b><span></span><small></small><time></time></button><button class="x" aria-label="Entfernen" title="Entfernen"><svg viewBox="0 0 16 16"><path d="m5 5 6 6m0-6-6 6"/></svg></button>';
+    row.innerHTML = `<button class="open"><b></b><span></span><small></small><time></time></button><button class="x" aria-label="${T('Entfernen', 'Remove')}" title="${T('Entfernen', 'Remove')}"><svg viewBox="0 0 16 16"><path d="m5 5 6 6m0-6-6 6"/></svg></button>`;
     const site = new URL(item.url).hostname.replace(/^www\./, '');
     row.querySelector('b').textContent = site[0]?.toUpperCase() ?? '';
     row.querySelector('span').textContent = item.title || item.url;
@@ -721,10 +721,10 @@ function makePage(item) {
     if (view === 'extensions') {
         row.querySelector('b').textContent = [...item.title][0]?.toUpperCase() ?? '';
         row.querySelector('small').textContent = `Version ${item.version}`;
-        row.firstElementChild.title = item.page ? 'In einem Tab öffnen' : 'Im Store zeigen';
+        row.firstElementChild.title = item.page ? T('In einem Tab öffnen', 'Open in a tab') : T('Im Store zeigen', 'Show in the store');
         row.firstElementChild.addEventListener('click', () => go(true));
         // Only the store can remove it.
-        row.lastElementChild.title = row.lastElementChild.ariaLabel = 'Im Store entfernen';
+        row.lastElementChild.title = row.lastElementChild.ariaLabel = T('Im Store entfernen', 'Remove in the store');
         row.lastElementChild.addEventListener('click', () => go(true, item.url));
         return row;
     }
@@ -740,8 +740,8 @@ function field(name, placeholder, type = 'text') {
 function secretRow({ origin, user }) {
     const row = make('div', '', { className: 'page secretRow' }), site = origin.replace('https://', '');
     row.dataset.login = JSON.stringify([origin, user]);
-    const open = make('button', '', { className: 'open', title: 'Seite öffnen' }), word = make('code', '', { hidden: true });
-    open.append(make('b', site.replace(/^(http:\/\/)?(www\.)?/, '')[0]?.toUpperCase() ?? ''), make('span', site), make('small', user || 'ohne Namen'));
+    const open = make('button', '', { className: 'open', title: T('Seite öffnen', 'Open the site') }), word = make('code', '', { hidden: true });
+    open.append(make('b', site.replace(/^(http:\/\/)?(www\.)?/, '')[0]?.toUpperCase() ?? ''), make('span', site), make('small', user || T('ohne Namen', 'no name')));
     open.addEventListener('click', () => leaveFor(origin, true));
     const act = (label, command, run) => {
         const button = make('button', label, { className: 'mini' });
@@ -749,16 +749,16 @@ function secretRow({ origin, user }) {
         return button;
     };
     const told = (command, text) => () => { send('password', { command, origin, user }); $('note').textContent = text; };
-    const show = act('Zeigen', 'show', button => {
+    const show = act(T('Zeigen', 'Show'), 'show', button => {
         if (word.hidden) return send('password', { command: 'show', origin, user });
         word.hidden = true; word.textContent = ''; button.textContent = 'Zeigen';
     });
     show.classList.add('show');
-    const remove = act('Löschen', 'remove', button => {
-        if (!button.classList.contains('sure')) { button.classList.add('sure'); button.textContent = 'Wirklich?'; setTimeout(() => { button.classList.remove('sure'); button.textContent = 'Löschen'; }, 4000); return; }
+    const remove = act(T('Löschen', 'Delete'), 'remove', button => {
+        if (!button.classList.contains('sure')) { button.classList.add('sure'); button.textContent = T('Wirklich?', 'Sure?'); setTimeout(() => { button.classList.remove('sure'); button.textContent = T('Löschen', 'Delete'); }, 4000); return; }
         send('password', { command: 'remove', origin, user }); load();
     });
-    row.append(open, word, act('Name', 'copyUser', told('copyUser', 'Name kopiert.')), act('Passwort', 'copy', told('copy', 'Passwort kopiert.')), show, remove);
+    row.append(open, word, act('Name', 'copyUser', told('copyUser', T('Name kopiert.', 'Name copied.'))), act(T('Passwort', 'Password'), 'copy', told('copy', T('Passwort kopiert.', 'Password copied.'))), show, remove);
     return row;
 }
 function showPassword(origin, user, word) {
@@ -766,18 +766,18 @@ function showPassword(origin, user, word) {
     if (!row || word === null) return;
     row.querySelector('code').textContent = word;
     row.querySelector('code').hidden = false;
-    row.querySelector('.show').textContent = 'Verbergen';
+    row.querySelector('.show').textContent = T('Verbergen', 'Hide');
 }
 function newLogin() {
     if (document.querySelector('.newLogin')) return document.querySelector('.newLogin input').focus();
     const form = make('form', '', { className: 'newLogin card' });
-    const invent = make('button', 'Ausdenken', { type: 'button', className: 'do' });
+    const invent = make('button', T('Ausdenken', 'Make one up'), { type: 'button', className: 'do' });
     invent.addEventListener('click', () => send('inventPassword'));
-    form.append(field('origin', 'Seite, zum Beispiel github.com'), field('user', 'Name oder E-Mail'), field('password', 'Passwort', 'password'), invent, make('button', 'Speichern', { className: 'do' }));
+    form.append(field('origin', T('Seite, zum Beispiel github.com', 'Site, for example github.com')), field('user', T('Name oder E-Mail', 'Name or email')), field('password', T('Passwort', 'Password'), 'password'), invent, make('button', T('Speichern', 'Save'), { className: 'do' }));
     form.addEventListener('submit', event => {
         event.preventDefault();
         const [origin, user, password] = ['origin', 'user', 'password'].map(name => form.elements[name].value);
-        if (!origin.trim() || !password) { $('note').textContent = 'Seite und Passwort brauche ich beide.'; return; }
+        if (!origin.trim() || !password) { $('note').textContent = T('Seite und Passwort brauche ich beide.', 'I need both the site and the password.'); return; }
         send('password', { command: 'save', origin: origin.trim(), user: user.trim(), password });
     });
     $('pages').prepend(form);
@@ -788,34 +788,34 @@ function renderPasswords(data) {
     $('filter').style.visibility = open ? '' : 'hidden';
     for (const id of ['importBrave', 'importCsv', 'addLogin']) $(id).hidden = !open;
     $('lockNow').hidden = !open || !data.master;
-    if (data.state === 'broken') return $('pages').replaceChildren(newBird('asleep'), make('p', 'Die Datei mit den Passwörtern lässt sich nicht lesen. Ich fasse sie nicht an, damit nichts verloren geht.'));
+    if (data.state === 'broken') return $('pages').replaceChildren(newBird('asleep'), make('p', T('Die Datei mit den Passwörtern lässt sich nicht lesen. Ich fasse sie nicht an, damit nichts verloren geht.', 'The file with the passwords cannot be read. I leave it alone, so nothing gets lost.')));
     if (!open) {
-        const form = make('form', '', { className: 'unlock' }), word = field('master', 'Hauptpasswort', 'password');
-        form.append(word, make('button', 'Entsperren', { className: 'do' }));
-        form.addEventListener('submit', event => { event.preventDefault(); word.disabled = true; $('note').textContent = 'Einen Moment …'; send('unlock', { master: word.value }); });
-        $('pages').replaceChildren(newBird('hiding'), make('p', 'Deine Passwörter sind gesperrt.'), form);
+        const form = make('form', '', { className: 'unlock' }), word = field('master', T('Hauptpasswort', 'Master password'), 'password');
+        form.append(word, make('button', T('Entsperren', 'Unlock'), { className: 'do' }));
+        form.addEventListener('submit', event => { event.preventDefault(); word.disabled = true; $('note').textContent = T('Einen Moment …', 'One moment …'); send('unlock', { master: word.value }); });
+        $('pages').replaceChildren(newBird('hiding'), make('p', T('Deine Passwörter sind gesperrt.', 'Your passwords are locked.')), form);
         return word.focus();
     }
     const master = make('form', '', { className: 'card master' });
-    if (data.master) master.append(field('old', 'Altes Hauptpasswort', 'password'));
-    master.append(field('new', data.master ? 'Neues (leer: keins mehr)' : 'Hauptpasswort', 'password'), field('again', 'Noch einmal', 'password'), make('button', data.master ? 'Ändern' : 'Setzen', { className: 'do' }));
+    if (data.master) master.append(field('old', T('Altes Hauptpasswort', 'Old master password'), 'password'));
+    master.append(field('new', data.master ? T('Neues (leer: keins mehr)', 'New one (empty: none)') : T('Hauptpasswort', 'Master password'), 'password'), field('again', T('Noch einmal', 'Once more'), 'password'), make('button', data.master ? T('Ändern', 'Change') : T('Setzen', 'Set'), { className: 'do' }));
     master.addEventListener('submit', event => {
         event.preventDefault();
         const { old, new: word, again } = master.elements;
-        if (word.value !== again.value) { $('note').textContent = 'Die beiden sind nicht gleich.'; return; }
-        if (!data.master && word.value.length < 8) { $('note').textContent = 'Nimm mindestens 8 Zeichen.'; return; }
-        $('note').textContent = 'Einen Moment …';
+        if (word.value !== again.value) { $('note').textContent = T('Die beiden sind nicht gleich.', 'The two do not match.'); return; }
+        if (!data.master && word.value.length < 8) { $('note').textContent = T('Nimm mindestens 8 Zeichen.', 'Use at least 8 characters.'); return; }
+        $('note').textContent = T('Einen Moment …', 'One moment …');
         send('setMaster', { old: old?.value ?? '', new: word.value });
     });
     const searching = !!$('filter').value;
     $('pages').replaceChildren(
         ...data.list.map(secretRow),
-        ...(data.list.length ? [] : [newBird(...(searching ? [] : ['asleep'])), make('p', searching ? 'Nichts gefunden.' : 'Noch keine Passwörter. Meldest du dich irgendwo an, frage ich, ob ich es mir merken soll.')]),
+        ...(data.list.length ? [] : [newBird(...(searching ? [] : ['asleep'])), make('p', searching ? T('Nichts gefunden.', 'Nothing found.') : T('Noch keine Passwörter. Meldest du dich irgendwo an, frage ich, ob ich es mir merken soll.', 'No passwords yet. When you sign in somewhere, I ask whether to keep it.'))]),
         ...(searching ? [] : [
-            make('h2', 'Sicherheit'),
-            setting('Hauptpasswort', data.master ? 'Potoo fragt einmal nach jedem Start danach' : 'Ohne eins kann jedes Programm, das unter deinem Namen läuft, an deine Passwörter kommen. Vergisst du es, sind sie weg'), master,
-            ...data.never.map(host => action(host, 'Hier soll ich mir nichts merken', 'Wieder fragen', () => { send('password', { command: 'allowAgain', origin: host, user: '' }); load(); })),
-            action('Exportieren', 'Als CSV-Datei im Download-Ordner, für andere Programme. Sie ist nicht verschlüsselt', 'Exportieren', () => send('exportCsv'), 'Wirklich unverschlüsselt?'),
+            make('h2', T('Sicherheit', 'Security')),
+            setting(T('Hauptpasswort', 'Master password'), data.master ? T('Potoo fragt einmal nach jedem Start danach', 'Potoo asks for it once after every start') : T('Ohne eins kann jedes Programm, das unter deinem Namen läuft, an deine Passwörter kommen. Vergisst du es, sind sie weg', 'Without one, any program running under your name can get to your passwords. Forget it and they are gone')), master,
+            ...data.never.map(host => action(host, T('Hier soll ich mir nichts merken', 'Nothing to keep here'), T('Wieder fragen', 'Ask again'), () => { send('password', { command: 'allowAgain', origin: host, user: '' }); load(); })),
+            action(T('Exportieren', 'Export'), T('Als CSV-Datei im Download-Ordner, für andere Programme. Sie ist nicht verschlüsselt', 'As a CSV file in the downloads folder, for other programs. It is not encrypted'), T('Exportieren', 'Export'), () => send('exportCsv'), T('Wirklich unverschlüsselt?', 'Really unencrypted?')),
         ]));
 }
 $('addLogin').addEventListener('click', newLogin);
@@ -859,51 +859,56 @@ function action(title, hint, label, run, sure) {
 }
 function about() {
     const card = make('div', '', { className: 'about' }), words = make('div', '');
-    words.append(make('b', 'Blends in. Blocks ads.'), make('p', 'Der Potoo, auf Deutsch Riesentagschläfer, sitzt tagsüber so still auf seinem Stumpf, dass ihn alle für einen Ast halten. Nachts schnappt er sich mit offenem Schnabel, was vorbeifliegt. Hier ist das Werbung.'));
+    words.append(make('b', 'Blends in. Blocks ads.'), make('p', T('Der Potoo, auf Deutsch Riesentagschläfer, sitzt tagsüber so still auf seinem Stumpf, dass ihn alle für einen Ast halten. Nachts schnappt er sich mit offenem Schnabel, was vorbeifliegt. Hier ist das Werbung.', 'By day, the potoo sits so still on its stump that everyone takes it for a branch. At night it snaps up whatever flies past, beak wide open. Here, that’s ads.')));
     card.append(newBird(), words);
     return card;
 }
-const KEYS = [['Strg+T', 'Neuer Tab'], ['Strg+Umschalt+N', 'Privater Tab'], ['Strg+L', 'Suchen oder Adresse eingeben'], ['Strg+W', 'Tab schließen'],
+const KEYS = EN ? [['Ctrl+T', 'New tab'], ['Ctrl+Shift+N', 'Private tab'], ['Ctrl+L', 'Search or enter address'], ['Ctrl+W', 'Close tab'],
+    ['Ctrl+Shift+T', 'Reopen closed tab'], ['Ctrl+Tab', 'Next tab'], ['Ctrl+1 to 9', 'Go to this tab'], ['Ctrl+F', 'Find on page'],
+    ['Ctrl+Shift+L', 'Offer sign-in data again'], ['Alt+X', 'Hide something on the page'], ['Alt+P', 'Video in mini window'], ['Ctrl+D', 'Bookmark this page'], ['Ctrl+Shift+O', 'Show bookmarks'], ['Ctrl+H', 'History'], ['Ctrl+P', 'Print'],
+    ['Ctrl+Plus / Minus / 0', 'Bigger, smaller, normal'], ['Ctrl+Shift+R', 'Reload without cache'], ['F11', 'Full screen'], ['F12', 'Developer tools'], ['Ctrl+Comma', 'Settings']] : [['Strg+T', 'Neuer Tab'], ['Strg+Umschalt+N', 'Privater Tab'], ['Strg+L', 'Suchen oder Adresse eingeben'], ['Strg+W', 'Tab schließen'],
     ['Strg+Umschalt+T', 'Geschlossenen Tab wieder öffnen'], ['Strg+Tab', 'Nächster Tab'], ['Strg+1 bis 9', 'Zu diesem Tab'], ['Strg+F', 'Auf der Seite suchen'],
     ['Strg+Umschalt+L', 'Anmeldedaten noch einmal anbieten'], ['Alt+X', 'Etwas auf der Seite ausblenden'], ['Alt+P', 'Video im Mini-Fenster'], ['Strg+D', 'Lesezeichen setzen'], ['Strg+Umschalt+O', 'Lesezeichen zeigen'], ['Strg+H', 'Verlauf'], ['Strg+P', 'Drucken'],
     ['Strg+Plus / Minus / 0', 'Größer, kleiner, normal'], ['Strg+Umschalt+R', 'Neu laden ohne Zwischenspeicher'], ['F11', 'Vollbild'], ['F12', 'Entwicklerwerkzeuge'], ['Strg+Komma', 'Einstellungen']];
 function renderSettings({ values, engines, sites, hidden, update, blocked, lists, chromium, version }) {
     const top = $('pages').scrollTop, focused = [...$('pages').querySelectorAll('button, select')].indexOf(document.activeElement);
-    const age = lists === null ? 'noch nie geladen' : lists < 3600 ? 'gerade aktualisiert' : lists < 86400 ? `vor ${Math.round(lists / 3600)} Std. aktualisiert`
+    const age = EN ? (lists === null ? 'never loaded' : lists < 3600 ? 'just updated' : lists < 86400 ? `updated ${Math.round(lists / 3600)} h ago`
+        : `updated ${Math.round(lists / 86400)} ${Math.round(lists / 86400) === 1 ? 'day' : 'days'} ago`)
+        : lists === null ? 'noch nie geladen' : lists < 3600 ? 'gerade aktualisiert' : lists < 86400 ? `vor ${Math.round(lists / 3600)} Std. aktualisiert`
         : `vor ${Math.round(lists / 86400)} ${Math.round(lists / 86400) === 1 ? 'Tag' : 'Tagen'} aktualisiert`;
     const keys = make('dl', '');
     keys.append(...KEYS.flatMap(([key, what]) => [make('dt', key), make('dd', what)]));
-    const standard = action('Standardbrowser', 'Links aus anderen Programmen öffnen sich dann hier', 'Wird geprüft …', () => send('makeDefault'));
+    const standard = action(T('Standardbrowser', 'Default browser'), T('Links aus anderen Programmen öffnen sich dann hier', 'Links from other programs then open here'), T('Wird geprüft …', 'Checking …'), () => send('makeDefault'));
     standard.lastElementChild.id = 'makeDefault';
     standard.lastElementChild.disabled = true;
     $('pages').replaceChildren(
-        make('h2', 'Allgemein'),
-        choice('search', 'Suchmaschine', 'Für alles, was du ins Suchfeld tippst', engines, values.search),
-        choice('theme', 'Aussehen', 'Gilt auch für Websites, die beides können', [['system', 'Wie das System'], ['light', 'Hell'], ['dark', 'Dunkel']], values.theme),
-        toggle('restore', 'Tabs wiederherstellen', 'Öffnet beim Start die Tabs vom letzten Mal. Sie laden erst, wenn du sie ansiehst', values.restore),
-        toggle('askFolder', 'Speicherort erfragen', 'Fragt bei jedem Download, wohin er soll', values.askFolder),
-        toggle('autoMini', 'Videos laufen klein weiter', 'Wechselst du den Tab, während ein Video mit Ton läuft, wandert es ins Mini-Fenster', values.autoMini),
+        make('h2', T('Allgemein', 'General')),
+        choice('search', T('Suchmaschine', 'Search engine'), T('Für alles, was du ins Suchfeld tippst', 'For everything you type into the search box'), engines, values.search),
+        choice('theme', T('Aussehen', 'Appearance'), T('Gilt auch für Websites, die beides können', 'Also for websites that offer both'), [['system', T('Wie das System', 'Like the system')], ['light', T('Hell', 'Light')], ['dark', T('Dunkel', 'Dark')]], values.theme),
+        toggle('restore', T('Tabs wiederherstellen', 'Restore tabs'), T('Öffnet beim Start die Tabs vom letzten Mal. Sie laden erst, wenn du sie ansiehst', 'Opens the tabs from last time at the start. They load once you look at them'), values.restore),
+        toggle('askFolder', T('Speicherort erfragen', 'Ask where to save'), T('Fragt bei jedem Download, wohin er soll', 'Asks with every download where it should go'), values.askFolder),
+        toggle('autoMini', T('Videos laufen klein weiter', 'Videos keep playing small'), T('Wechselst du den Tab, während ein Video mit Ton läuft, wandert es ins Mini-Fenster', 'Switch tabs while a video plays with sound, and it moves into the mini window'), values.autoMini),
         standard,
-        make('h2', 'Der Vogel'),
-        toggle('antics', 'Faxen machen', 'Fängt Werbung, brütet Tabs aus, fliegt mit deiner Suche los. Aus: Er sitzt nur da', values.antics),
-        setting('Ausprobieren', 'Zeigt dir jede Nummer sofort. Esc führt hierher zurück'), tricks(),
-        make('h2', 'Werbeblocker und Datenschutz'),
-        action('Filterlisten', `${blocked.toLocaleString('de-DE')} Anfragen seit dem Start blockiert, Listen ${age}`, 'Aktualisieren', button => { button.textContent = 'Lädt …'; button.disabled = true; send('updateLists'); }),
-        ...sites.map(site => action(site, 'Der Werbeblocker ist hier aus', 'Wieder einschalten', () => send('toggleSite', { site }))),
-        ...hidden.map(([site, count]) => action(site, count === 1 ? 'Eine Sache hast du hier ausgeblendet' : `${count} Sachen hast du hier ausgeblendet`, 'Zurückholen', () => send('showHidden', { site }))),
-        toggle('thirdParty', 'Cookies von Drittanbietern', 'Nur nötig, wenn eine Anmeldung sonst nicht klappt', values.thirdParty),
-        action('Cookies und Websitedaten', 'Meldet dich auf allen Websites ab. Ein Rest verschwindet erst beim Beenden', 'Löschen', () => { send('clearSites'); $('note').textContent = 'Gelöscht. Offene Seiten merken es beim nächsten Laden.'; }, 'Wirklich überall abmelden?'),
-        action('Verlauf', 'Alle besuchten Seiten', 'Löschen', () => { send('clearHistory'); $('note').textContent = 'Verlauf gelöscht.'; }, 'Wirklich löschen?'),
-        make('h2', 'Über Potoo'), about(),
+        make('h2', T('Der Vogel', 'The bird')),
+        toggle('antics', T('Faxen machen', 'Antics'), T('Fängt Werbung, brütet Tabs aus, fliegt mit deiner Suche los. Aus: Er sitzt nur da', 'Catches ads, hatches tabs, flies off with your search. Off: it just sits there'), values.antics),
+        setting(T('Ausprobieren', 'Try it'), T('Zeigt dir jede Nummer sofort. Esc führt hierher zurück', 'Shows you every trick right away. Esc comes back here')), tricks(),
+        make('h2', T('Werbeblocker und Datenschutz', 'Ad blocker and privacy')),
+        action(T('Filterlisten', 'Filter lists'), T(`${blocked.toLocaleString(LOCALE)} Anfragen seit dem Start blockiert, Listen ${age}`, `${blocked.toLocaleString(LOCALE)} requests blocked since the start, lists ${age}`), T('Aktualisieren', 'Update'), button => { button.textContent = T('Lädt …', 'Loading …'); button.disabled = true; send('updateLists'); }),
+        ...sites.map(site => action(site, T('Der Werbeblocker ist hier aus', 'The ad blocker is off here'), T('Wieder einschalten', 'Turn back on'), () => send('toggleSite', { site }))),
+        ...hidden.map(([site, count]) => action(site, count === 1 ? T('Eine Sache hast du hier ausgeblendet', 'You hid one thing here') : T(`${count} Sachen hast du hier ausgeblendet`, `You hid ${count} things here`), T('Zurückholen', 'Bring back'), () => send('showHidden', { site }))),
+        toggle('thirdParty', T('Cookies von Drittanbietern', 'Third-party cookies'), T('Nur nötig, wenn eine Anmeldung sonst nicht klappt', 'Only needed when a sign-in does not work otherwise'), values.thirdParty),
+        action(T('Cookies und Websitedaten', 'Cookies and site data'), T('Meldet dich auf allen Websites ab. Ein Rest verschwindet erst beim Beenden', 'Signs you out of every website. A little of it only goes when Potoo ends'), T('Löschen', 'Delete'), () => { send('clearSites'); $('note').textContent = T('Gelöscht. Offene Seiten merken es beim nächsten Laden.', 'Deleted. Open pages notice when they next load.'); }, T('Wirklich überall abmelden?', 'Really sign out everywhere?')),
+        action(T('Verlauf', 'History'), T('Alle besuchten Seiten', 'All visited pages'), T('Löschen', 'Delete'), () => { send('clearHistory'); $('note').textContent = T('Verlauf gelöscht.', 'History deleted.'); }, T('Wirklich löschen?', 'Really delete?')),
+        make('h2', T('Über Potoo', 'About Potoo')), about(),
         ...(update === 'ready' ? [
-            action('Update bereit', `Chromium ist neu gebaut und getestet. Es kommt beim nächsten Start von Potoo`, 'Jetzt neu starten', () => send('restart'), 'Potoo neu starten?'),
+            action(T('Update bereit', 'Update ready'), T('Chromium ist neu gebaut und getestet. Es kommt beim nächsten Start von Potoo', 'Chromium is built and tested. It arrives with the next start of Potoo'), T('Jetzt neu starten', 'Restart now'), () => send('restart'), T('Potoo neu starten?', 'Restart Potoo?')),
         ] : update ? [
-            action('Chromium-Update verfügbar', `Installiert ist ${chromium}. Potoo baut Chromium selbst, mit H.264 für Twitch und Co. Das dauert einige Stunden, Potoo kann dabei offen bleiben. Die neue Version kommt beim nächsten Start`, 'Jetzt bauen', () => send('update')),
-            action('Über Nacht bauen', 'Wie oben, danach geht der Computer in den Standby', 'Bauen, dann Standby', () => send('update', { standby: true }), 'Wirklich mit Standby?'),
+            action(T('Chromium-Update verfügbar', 'Chromium update available'), T(`Installiert ist ${chromium}. Potoo baut Chromium selbst, mit H.264 für Twitch und Co. Das dauert einige Stunden, Potoo kann dabei offen bleiben. Die neue Version kommt beim nächsten Start`, `${chromium} is installed. Potoo builds Chromium itself, with H.264 for Twitch and co. That takes a few hours, and Potoo can stay open meanwhile. The new version arrives with the next start`), T('Jetzt bauen', 'Build now'), () => send('update')),
+            action(T('Über Nacht bauen', 'Build overnight'), T('Wie oben, danach geht der Computer in den Standby', 'Like above, then the computer goes to sleep'), T('Bauen, dann Standby', 'Build, then sleep'), () => send('update', { standby: true }), T('Wirklich mit Standby?', 'Really with sleep?')),
         ] : [
-            action('Potoo ist aktuell', `Version ${version}, Chromium ${chromium}`, 'Nach Updates suchen', button => { button.textContent = 'Sucht …'; button.disabled = true; send('checkUpdate'); }),
+            action(T('Potoo ist aktuell', 'Potoo is up to date'), `Version ${version}, Chromium ${chromium}`, T('Nach Updates suchen', 'Check for updates'), button => { button.textContent = T('Sucht …', 'Checking …'); button.disabled = true; send('checkUpdate'); }),
         ]),
-        make('h2', 'Tastenkürzel'), keys);
+        make('h2', T('Tastenkürzel', 'Keyboard shortcuts')), keys);
     $('pages').scrollTop = top;
     if (focused >= 0) $('pages').querySelectorAll('button, select')[focused]?.focus();
 }
@@ -912,7 +917,7 @@ function renderSettings({ values, engines, sites, hidden, update, blocked, lists
 function askAgain(on) {
     clearTimeout(confirming);
     $('clearHistory').classList.toggle('sure', on);
-    $('clearHistory').textContent = on ? 'Wirklich alles löschen?' : 'Verlauf löschen';
+    $('clearHistory').textContent = on ? T('Wirklich alles löschen?', 'Really delete everything?') : T('Verlauf löschen', 'Clear history');
     if (on) confirming = setTimeout(askAgain, 4000, false);
 }
 $('clearHistory').addEventListener('click', () => {
@@ -950,8 +955,8 @@ document.addEventListener('contextmenu', event => {
 let day = '';
 const tick = () => {
     const now = new Date();
-    $('clock').textContent = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-    $('date').textContent = now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+    $('clock').textContent = now.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+    $('date').textContent = now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
     moveSky();
     if (!menu && today() !== day) { day = today(); send('day', { day }); }
     setTimeout(tick, 60_000 - (now % 60_000));

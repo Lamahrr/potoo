@@ -19,7 +19,7 @@ pub fn clean() {
 pub fn print(browser: &Browser, title: &str) {
     let Some(host) = browser.host() else { return };
     let name: String = title.chars().map(|c| if c.is_alphanumeric() || " -_,".contains(c) { c } else { ' ' }).take(80).collect();
-    let name = if name.trim().is_empty() { "Seite" } else { name.trim() };
+    let name = if name.trim().is_empty() { crate::state::tr("Seite", "Page") } else { name.trim() };
     if let Err(error) = fs::create_dir_all(folder()) {
         eprintln!("potoo: cannot create the folder for printing: {error}");
         return;
