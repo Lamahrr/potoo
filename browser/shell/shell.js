@@ -935,7 +935,11 @@ on('minimize', 'minimize'); on('maximize', 'maximize'); on('close', 'close');
 on('shield', 'shield');
 on('new', 'newTab');
 $('place').addEventListener('click', () => send('editAddress'));
-document.addEventListener('contextmenu', event => event.preventDefault());
+// No menu on buttons and tabs, but text fields keep theirs for pasting with only a mouse.
+document.addEventListener('contextmenu', event => {
+    const field = event.target.closest?.('input, textarea, [contenteditable=""], [contenteditable="true"]');
+    if (!field || field.disabled || field.type === 'checkbox' || field.type === 'range') event.preventDefault();
+});
 
 let day = '';
 const tick = () => {

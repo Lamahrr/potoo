@@ -104,6 +104,10 @@ const start = (await state()).tabs.find(t => t.title === 'Start').id;
 await act({ action: 'select', id: start }); await sleep(300);
 
 if (part === 'fenster') {
+await test('text fields keep their right-click menu, buttons do not', async () => {
+    const blocked = id => shell(`(() => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); $('${id}').dispatchEvent(e); return e.defaultPrevented; })()`);
+    equal(await blocked('query'), false); equal(await blocked('needle'), false); equal(await blocked('place'), true);
+});
 await test('login window is a tab, reports back and returns', async () => {
     await page('login(); 0');
     const tab = await until('login tab', async () => (await state()).tabs.find(t => t.title === 'Anmelden'));

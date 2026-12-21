@@ -371,6 +371,10 @@ wrap_context_menu_handler! {
             model: Option<&mut MenuModel>,
         ) {
             let (Some(model), Some(url)) = (model, main_url(browser.as_deref())) else { return };
+            // Potoo's own interface: only Chromium's entries for text fields (cut, copy, paste).
+            if url.starts_with("potoo://") {
+                return;
+            }
             let id = browser.as_ref().map(|browser| browser.identifier());
             let german = state::locale() == "de";
             // The old look has Chromium's own entries for these.
