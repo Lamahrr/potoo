@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Potoo
+GenericName=Web Browser
+GenericName[de]=Webbrowser
+Comment=Blends in. Blocks ads.
+Comment[de]=Blends in. Blocks ads. Der Browser mit eingebautem Werbeblocker
+Exec=potoo %U
+Icon=io.github.lamahrr.Potoo
+StartupWMClass=potoo-browser
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+Keywords=browser;web;internet;adblock;

@@ -17,6 +17,11 @@ fn numbers(version: &str) -> Vec<u64> {
     version.split(['.', '+']).map(|part| part.parse().unwrap_or(0)).collect()
 }
 
+/// In a Flatpak, updates come from there, together with the other programs.
+pub fn in_flatpak() -> bool {
+    std::path::Path::new("/.flatpak-info").exists()
+}
+
 fn project() -> Option<PathBuf> {
     // dist/potoo-browser belongs to the project next to it.
     Some(std::env::current_exe().ok()?.parent()?.parent()?.to_owned())
@@ -37,11 +42,17 @@ pub fn restart() -> bool {
 
 /// Whether the last check found something newer.
 pub fn available() -> bool {
+    if in_flatpak() {
+        return false;
+    }
     LATEST.lock().unwrap().as_ref().is_some_and(|latest| numbers(latest) > numbers(installed()))
 }
 
 /// Asks at most once a day, unless `now`. Takes a while; returns whether the answer is known.
 pub fn check(now: bool) -> bool {
+    if in_flatpak() {
+        return true;
+    }
     let file = state::data_dir().join("update-check");
     let fresh = fs::metadata(&file)
         .and_then(|meta| meta.modified())

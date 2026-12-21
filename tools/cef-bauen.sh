@@ -42,7 +42,11 @@ run() {
     say "3/4 Bauen (viele Stunden)"
     rm -rf "$here"/src/chromium/src/cef/binary_distrib/potoo*
     automate --no-update --force-build || return 1
-    say "4/4 Einsammeln"
+    say "4/4 Einsammeln, dazu libffmpeg.so ohne H.264 für das Flatpak"
+    box bash -c "export PATH=$here/src/depot_tools:\$PATH; cd $here/src/chromium/src && mkdir -p out/ReleaseFree \
+        && grep -v -E '^(proprietary_codecs|ffmpeg_branding)=' out/Release_GN_x64/args.gn > out/ReleaseFree/args.gn \
+        && printf 'proprietary_codecs=false\nffmpeg_branding=\"Chromium\"\n' >> out/ReleaseFree/args.gn \
+        && gn gen out/ReleaseFree && nice -n 10 ninja -C out/ReleaseFree libffmpeg.so" || return 1
     local out=$here/src/chromium/src/out/Release_GN_x64 distrib
     distrib=$(ls -d "$here"/src/chromium/src/cef/binary_distrib/*potoo*minimal* 2>/dev/null | head -1)
     [ -d "$distrib" ] || { say "Kein fertiges Paket gefunden"; return 1; }
@@ -50,6 +54,8 @@ run() {
     cp -r potoo-cef.new/Release/. potoo-cef.new/ && cp -r potoo-cef.new/Resources/. potoo-cef.new/
     # Not to be passed on: it decodes H.264. Only for this computer.
     cp "$out/libffmpeg.so" potoo-cef.new/libffmpeg.so || return 1
+    # Without H.264, may be passed on: the one inside the Flatpak (tools/flatpak.sh)
+    cp "$here/src/chromium/src/out/ReleaseFree/libffmpeg.so" potoo-cef.new/libffmpeg-frei.so || return 1
     rm -rf "$result_dir" && mv potoo-cef.new "$result_dir"
     say "Fertig: $here/$result_dir"
 }

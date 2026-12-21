@@ -1,0 +1,47 @@
+# Potoo as a Flatpak, built from the ready program (tools/flatpak.sh puts it into target/flatpak/stage).
+# The program brings a libffmpeg.so without H.264. The one with H.264 comes as an extension of its own
+# (io.github.lamahrr.Potoo.Codecs), which is never part of this package, like Chromium on Flathub.
+app-id: io.github.lamahrr.Potoo
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+# Brings zypak: Chromium's sandbox inside the Flatpak one
+base: org.electronjs.Electron2.BaseApp
+base-version: '25.08'
+command: potoo
+separate-locales: false
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-download
+  # Only to read bookmarks and passwords when taking them over from Brave
+  - --filesystem=xdg-config/BraveSoftware:ro
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.ScreenSaver
+  - --talk-name=org.freedesktop.FileManager1
+  - --own-name=org.mpris.MediaPlayer2.chromium.*
+  # Before the program's own folder, so the extension's libffmpeg.so wins when it is there
+  - --env=LD_LIBRARY_PATH=/app/potoo/codecs/lib
+add-extensions:
+  io.github.lamahrr.Potoo.Codecs:
+    directory: potoo/codecs
+    add-ld-path: lib
+    no-autodownload: true
+    autodelete: true
+modules:
+  - name: potoo
+    buildsystem: simple
+    build-commands:
+      - cp -a potoo /app/potoo
+      - mkdir -p /app/potoo/codecs
+      - install -Dm755 potoo.sh /app/bin/potoo
+      - install -Dm644 potoo.svg /app/share/icons/hicolor/scalable/apps/io.github.lamahrr.Potoo.svg
+      - install -Dm644 potoo.desktop /app/share/applications/io.github.lamahrr.Potoo.desktop
+      - install -Dm644 potoo.metainfo.xml /app/share/metainfo/io.github.lamahrr.Potoo.metainfo.xml
+    sources:
+      - type: dir
+        path: ../target/flatpak/stage

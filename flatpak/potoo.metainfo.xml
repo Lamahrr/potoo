@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.lamahrr.Potoo</id>
+  <name>Potoo</name>
+  <summary>Blends in. Blocks ads.</summary>
+  <summary xml:lang="de">Blends in. Blocks ads. Der Browser mit eingebautem Werbeblocker</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>A Chromium browser with an ad blocker built in, and a bird that catches the ads.</p>
+    <p xml:lang="de">Ein Chromium-Browser mit eingebautem Werbeblocker und einem Vogel, der die Werbung fängt.</p>
+  </description>
+  <launchable type="desktop-id">io.github.lamahrr.Potoo.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.7" date="2026-12-21"/>
+  </releases>
+</component>

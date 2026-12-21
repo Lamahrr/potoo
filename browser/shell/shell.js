@@ -900,7 +900,9 @@ function renderSettings({ values, engines, sites, hidden, update, blocked, lists
         action(T('Cookies und Websitedaten', 'Cookies and site data'), T('Meldet dich auf allen Websites ab. Ein Rest verschwindet erst beim Beenden', 'Signs you out of every website. A little of it only goes when Potoo ends'), T('Löschen', 'Delete'), () => { send('clearSites'); $('note').textContent = T('Gelöscht. Offene Seiten merken es beim nächsten Laden.', 'Deleted. Open pages notice when they next load.'); }, T('Wirklich überall abmelden?', 'Really sign out everywhere?')),
         action(T('Verlauf', 'History'), T('Alle besuchten Seiten', 'All visited pages'), T('Löschen', 'Delete'), () => { send('clearHistory'); $('note').textContent = T('Verlauf gelöscht.', 'History deleted.'); }, T('Wirklich löschen?', 'Really delete?')),
         make('h2', T('Über Potoo', 'About Potoo')), about(),
-        ...(update === 'ready' ? [
+        ...(update === 'flatpak' ? [
+            setting(`Potoo ${version}, Chromium ${chromium}`, T('Updates kommen über Flatpak, zusammen mit deinen anderen Programmen', 'Updates arrive through Flatpak, along with your other apps')),
+        ] : update === 'ready' ? [
             action(T('Update bereit', 'Update ready'), T('Chromium ist neu gebaut und getestet. Es kommt beim nächsten Start von Potoo', 'Chromium is built and tested. It arrives with the next start of Potoo'), T('Jetzt neu starten', 'Restart now'), () => send('restart'), T('Potoo neu starten?', 'Restart Potoo?')),
         ] : update ? [
             action(T('Chromium-Update verfügbar', 'Chromium update available'), T(`Installiert ist ${chromium}. Potoo baut Chromium selbst, mit H.264 für Twitch und Co. Das dauert einige Stunden, Potoo kann dabei offen bleiben. Die neue Version kommt beim nächsten Start`, `${chromium} is installed. Potoo builds Chromium itself, with H.264 for Twitch and co. That takes a few hours, and Potoo can stay open meanwhile. The new version arrives with the next start`), T('Jetzt bauen', 'Build now'), () => send('update')),

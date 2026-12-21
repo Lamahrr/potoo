@@ -951,7 +951,7 @@ pub fn render() {
                 })
             })
             .collect();
-        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": updates::available() || updates::ready(), "antics": settings::on("antics") })
+        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": !updates::in_flatpak() && (updates::available() || updates::ready()), "antics": settings::on("antics") })
     }) else {
         return;
     };
@@ -1308,7 +1308,7 @@ fn in_background(work: impl FnOnce() -> String + Send + 'static) {
 
 fn send_settings() {
     let mut data = settings::describe();
-    data["update"] = if updates::ready() { json!("ready") } else { json!(updates::available()) };
+    data["update"] = if updates::in_flatpak() { json!("flatpak") } else if updates::ready() { json!("ready") } else { json!(updates::available()) };
     data["blocked"] = json!(state::BLOCKED.load(std::sync::atomic::Ordering::Relaxed));
     data["lists"] = json!(state::store().age().map(|age| age.as_secs()));
     let (build, patch) = (sys::CHROME_VERSION_BUILD, sys::CHROME_VERSION_PATCH);

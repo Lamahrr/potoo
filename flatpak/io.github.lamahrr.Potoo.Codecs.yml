@@ -1,0 +1,16 @@
+# The H.264 decoder for Potoo, as an extension. Only for this computer: never pass it on.
+id: io.github.lamahrr.Potoo.Codecs
+runtime: io.github.lamahrr.Potoo
+runtime-version: master
+sdk: org.freedesktop.Sdk//25.08
+build-extension: true
+separate-locales: false
+appstream-compose: false
+modules:
+  - name: codecs
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 libffmpeg.so ${FLATPAK_DEST}/lib/libffmpeg.so
+    sources:
+      - type: file
+        path: ../target/flatpak/codecs/libffmpeg.so
