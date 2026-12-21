@@ -213,7 +213,8 @@ main.scene[data-hour="evening"] { --sky: light-dark(linear-gradient(#ddd3ff, #ff
 #motto { color: light-dark(#f4eeff, #8e80b8); font-weight: 600; }
 
 .bird { display: block; width: 100%; height: 100%; stroke: none; overflow: visible; }
-.bird .body { transform-origin: 110px 210px; transition: transform .5s cubic-bezier(.3, 1.4, .5, 1); }
+/* Over the feet: tipping over as a branch, it keeps holding on. */
+.bird .body { transform-origin: 158px 212px; transition: transform .5s cubic-bezier(.3, 1.4, .5, 1); }
 .bird .pupil { transition: transform .12s ease-out; }
 .bird .lid { transform: translateY(-50px); transition: transform .13s ease-in; }
 .bird .slit, .bird .throat { opacity: 0; }
@@ -224,7 +225,7 @@ main.scene[data-hour="evening"] { --sky: light-dark(linear-gradient(#ddd3ff, #ff
 .bird.asleep .body { animation: breathe 4.5s ease-in-out infinite; }
 @keyframes breathe { 50% { transform: scale(1.012, .985); } }
 /* Beak up and stiff as a branch: so the real ones hide. */
-.bird.hiding .body { transform: rotate(-24deg) scale(.94, 1.06); }
+.bird.hiding .body { transform: translateX(22px) rotate(-24deg) scale(.94, 1.06); }
 .bird.gulp .throat { opacity: 1; transform: none; }
 .bird.gulp .lips { opacity: 0; }
 .bird.gulp .body { transform: translate(6px, -8px) rotate(-7deg); transition-duration: .15s; }
@@ -298,7 +299,7 @@ main.scene[data-hour="evening"] { --sky: light-dark(linear-gradient(#ddd3ff, #ff
 .bird .twigs { opacity: 0; transform: scale(.2); transform-origin: 130px 120px; transition: opacity .2s, transform .2s; }
 .bird { transition: filter .15s; }
 .bird.branch { filter: saturate(.45) sepia(.65) hue-rotate(-22deg) brightness(.62); transition: filter 7s; }
-.bird.branch .body { transform: rotate(-24deg) scale(.94, 1.06); transition: transform 7s ease-in-out; }
+.bird.branch .body { transform: translateX(22px) rotate(-24deg) scale(.94, 1.06); transition: transform 7s ease-in-out; }
 .bird.branch .lid { transform: translateY(-9px); transition: transform 4s 2s; }
 .bird.branch .twigs { opacity: 1; transform: none; transition: opacity 3s 4s, transform 4s 4s; }
 .bird.branch.quick, .bird.branch.quick .body, .bird.branch.quick .lid, .bird.branch.quick .twigs { transition-duration: 1.8s; transition-delay: 0s; }

@@ -25,7 +25,7 @@ document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style=
     <linearGradient id="wing" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#7c5ce6"/><stop offset="1" stop-color="#5236ad"/></linearGradient>
     <clipPath id="socket"><circle cx="162" cy="70" r="20"/></clipPath></defs></svg>`);
 // Twigs and leaves for the disguise, and the sign for too many tabs.
-const TWIGS = '<path d="M96 60C76 44 70 22 74 4M74 24L54 12M186 190C212 186 226 170 232 154M214 180l22 4" fill="none" stroke="#8a6a55" stroke-width="8" stroke-linecap="round"/><path d="M74 4q-20-4-22-24q22 2 22 24M54 12q-18 6-28-8q16-10 28 8M232 154q-4-20 14-30q8 20-14 30" fill="#7fbf8a"/>';
+const TWIGS = '<path d="M96 60C76 44 70 22 74 4M74 24L54 12M164 182C196 186 222 170 232 154M206 176l22 4" fill="none" stroke="#8a6a55" stroke-width="8" stroke-linecap="round"/><path d="M74 4q-20-4-22-24q22 2 22 24M54 12q-18 6-28-8q16-10 28 8M232 154q-4-20 14-30q8 20-14 30" fill="#7fbf8a"/>';
 const SIGN = '<path d="M6 30V206" stroke="#8d6650" stroke-width="9" stroke-linecap="round"/><g transform="rotate(-7 6 30)"><rect x="-52" y="0" width="116" height="54" rx="8" fill="#f3edff"/><text x="6" y="38" text-anchor="middle" font-size="32" font-weight="900" fill="#d9304f">HILFE</text></g>';
 const part = (code, className) => {
     const holder = document.createElementNS('http://www.w3.org/2000/svg', 'g');
