@@ -5,6 +5,8 @@
 #    turn that off.
 # 2. On Wayland, a program cannot keep its own window above the others, as the mini window for videos needs.
 set -euo pipefail
+# The program itself, and the Flatpak, whose windows carry its id
+class='^(potoo-browser|io\.github\.lamahrr\.Potoo)$'
 file=kwinrulesrc ids="potoo-browser-rahmen potoo-browser-mini"
 rule() {   # <id> <key> <value> ...
     local id=$1; shift
@@ -21,10 +23,10 @@ if [ "${1:-}" = remove ]; then
     done
 else
     order=$(printf '%s\n' "$order" $ids)
-    rule potoo-browser-rahmen Description "Potoo Browser: keine zweite Titelleiste" wmclass potoo-browser wmclassmatch 1 \
+    rule potoo-browser-rahmen Description "Potoo Browser: keine zweite Titelleiste" wmclass "$class" wmclassmatch 3 \
         title Potoo titlematch 1 types 1 decorationpolicy none decorationpolicyrule 2
     # 2: always, 4: as the user left it. 3 for the title: a regular expression
-    rule potoo-browser-mini Description "Potoo Browser: Mini-Fenster im Vordergrund" wmclass potoo-browser wmclassmatch 1 \
+    rule potoo-browser-mini Description "Potoo Browser: Mini-Fenster im Vordergrund" wmclass "$class" wmclassmatch 3 \
         title '^(Bild im Bild|Picture.in.[Pp]icture)$' titlematch 3 types 1 above true aboverule 2 \
         positionrule 4 skiptaskbar true skiptaskbarrule 2
 fi
