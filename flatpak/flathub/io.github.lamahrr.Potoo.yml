@@ -52,6 +52,8 @@ x-version-data:
   - &rust_sha256 3f62ea86b027923b1fce17ac2ef002d1788b608245003440b46558a8e735b83d
   - &fonts_url https://storage.googleapis.com/chromium-fonts/9c07d19d9c5ee1ff94f717e6fb17e0c8c354e6f9
   - &fonts_sha256 f0e9628f9e43e3f3476cde06a1849058de460e0e037b7449ce0d42b9a73c37d5
+  - &go_url https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/go/linux-amd64/+/version:3@1.26.6
+  - &go_sha256 31fd0d71f24489775a444b7d0c1c94f483fdb297c4948539a923e39bc400ffe7
 
 modules:
   # Pillow, only for tools/eigenes-logo.py while building. Building it needs pybind11.
@@ -127,6 +129,13 @@ modules:
         url: *fonts_url
         sha256: *fonts_sha256
         dest: third_party/test_fonts/test_fonts
+        strip-components: 0
+      # Dawn generates code with Go
+      - type: archive
+        archive-type: zip
+        url: *go_url
+        sha256: *go_sha256
+        dest: third_party/dawn/tools/golang/linux-amd64
         strip-components: 0
       - type: dir
         path: patches

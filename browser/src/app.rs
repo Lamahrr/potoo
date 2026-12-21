@@ -138,6 +138,10 @@ wrap_browser_process_handler! {
                     Some(&renderer::OFF_SITES_SWITCH.into()),
                     Some(&state::off_sites().as_str().into()),
                 );
+                if state::in_flatpak() {
+                    let dir = state::pages_dir().to_string_lossy().into_owned();
+                    command_line.append_switch_with_value(Some(&state::PAGES_DIR_SWITCH.into()), Some(&dir.as_str().into()));
+                }
             }
         }
 

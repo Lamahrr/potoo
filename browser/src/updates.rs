@@ -19,7 +19,7 @@ fn numbers(version: &str) -> Vec<u64> {
 
 /// In a Flatpak, updates come from there, together with the other programs.
 pub fn in_flatpak() -> bool {
-    std::path::Path::new("/.flatpak-info").exists()
+    state::in_flatpak()
 }
 
 fn project() -> Option<PathBuf> {

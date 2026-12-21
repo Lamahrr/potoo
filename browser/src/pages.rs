@@ -19,7 +19,9 @@ const FILE: &str = "hidden.json";
 /// The rules of page.js for each site. Page processes know those from when the browser started, so
 /// that nothing flashes up, and are told of changes with every page.
 static HIDDEN: LazyLock<Mutex<Map<String, Value>>> = LazyLock::new(|| {
-    let saved = fs::read(state::data_dir().join(FILE)).unwrap_or_default();
+    // Page processes of the Flatpak read a copy (state::share_with_pages)
+    let dir = if state::is_page_process() { state::pages_dir() } else { state::data_dir() };
+    let saved = fs::read(dir.join(FILE)).unwrap_or_default();
     Mutex::new(serde_json::from_slice(&saved).unwrap_or_default())
 });
 static CHANGED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
@@ -149,6 +151,7 @@ fn set_rules(site: &str, list: Vec<Value>) {
     if let Err(error) = history::write(FILE, &data) {
         eprintln!("potoo: cannot save {FILE}: {error}");
     }
+    state::share_with_pages();
 }
 
 /// How much is hidden on the site of a page.

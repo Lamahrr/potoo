@@ -45,6 +45,13 @@ fn main() {
         state::load_engine();
         pages::load();
     }
+    // In the Flatpak, page processes are not forked from the zygote but started anew, in a sandbox that
+    // shows them only the folder named here.
+    let pages_dir = state::switch(&command_line, state::PAGES_DIR_SWITCH);
+    if process_type == "renderer" && !pages_dir.is_empty() {
+        state::use_pages_dir(&pages_dir);
+        pages::load();
+    }
 
     let mut app = app::PotooApp::new();
     let code = execute_process(Some(args.as_main_args()), Some(&mut app), std::ptr::null_mut());
@@ -66,6 +73,7 @@ fn main() {
         eprintln!("potoo: first start, downloading filter lists ...");
         state::update_engine();
     }
+    state::share_with_pages();
 
     let profile = profile.to_string_lossy();
     let settings = Settings {

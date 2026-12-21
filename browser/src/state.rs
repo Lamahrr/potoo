@@ -6,7 +6,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        LazyLock, Mutex, RwLock,
+        LazyLock, Mutex, OnceLock, RwLock,
         atomic::{AtomicU64, Ordering},
     },
 };
@@ -70,6 +70,52 @@ pub fn store() -> Store {
     Store::new(data_dir().join("shields"))
 }
 
+/// In a Flatpak, updates come from there, and page processes are started anew in a sandbox of their own.
+pub fn in_flatpak() -> bool {
+    Path::new("/.flatpak-info").exists()
+}
+
+/// Where page processes in the Flatpak find what they need: their sandbox shows them only this folder
+/// (`ZYPAK_EXPOSE_WIDEVINE_PATH` in flatpak/potoo.sh), not the profile.
+pub const PAGES_DIR_SWITCH: &str = "potoo-pages-dir";
+static PAGES_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn pages_dir() -> PathBuf {
+    // zypak exposes only a folder with this name (see flatpak/potoo.sh)
+    PAGES_DIR.get().cloned().unwrap_or_else(|| data_dir().join("for-pages/WidevineCdm"))
+}
+
+/// Whether this is a page process of the Flatpak, see `use_pages_dir`.
+pub fn is_page_process() -> bool {
+    PAGES_DIR.get().is_some()
+}
+
+/// For a page process of the Flatpak: reads from `dir` instead of the data folder.
+pub fn use_pages_dir(dir: &str) {
+    let _ = PAGES_DIR.set(PathBuf::from(dir));
+    if let Some(shields) = Store::new(dir).load() {
+        *ENGINE.write().unwrap() = Some(shields);
+    }
+}
+
+/// Puts the current rules where page processes of the Flatpak can read them. They pick them up when they start.
+pub fn share_with_pages() {
+    if !in_flatpak() {
+        return;
+    }
+    let dir = pages_dir();
+    let _ = fs::create_dir_all(&dir);
+    for from in [store().engine_path(), data_dir().join("hidden.json")] {
+        let Some(name) = from.file_name() else { continue };
+        let to = dir.join(name);
+        // A new file, not the old one changed: pages that already read it keep theirs
+        let _ = fs::remove_file(&to);
+        if from.exists() && fs::hard_link(&from, &to).is_err() {
+            let _ = fs::copy(&from, &to);
+        }
+    }
+}
+
 pub fn locale() -> &'static str {
     match std::env::var("LANG") {
         Ok(lang) if lang.starts_with("de") => "de",
@@ -101,6 +147,7 @@ pub fn update_engine() -> bool {
     match store().update() {
         Ok(shields) => {
             *ENGINE.write().unwrap() = Some(shields);
+            share_with_pages();
             true
         }
         Err(error) => {
