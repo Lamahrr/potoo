@@ -1103,7 +1103,6 @@ fn act(message: &Value) -> Option<()> {
         }
         "railLeft" => run_in_menu("shell.railLeft()"),
         "newTab" => open_search("", true, false),
-        "newPrivate" => open_search("", true, true),
         "pageMenu" => {
             let recently = with(|shell| shell.page_menu_closed.is_some_and(|when| when.elapsed() < Duration::from_millis(300)))?;
             if recently {

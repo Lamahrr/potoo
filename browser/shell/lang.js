@@ -25,7 +25,7 @@ if (EN) {
         'Verlauf': 'History', 'Passwörter': 'Passwords', 'Erweiterungen': 'Extensions', 'Durchsuchen': 'Search', 'Schließen (Esc)': 'Close (Esc)',
         'Aus Brave übernehmen': 'Import from Brave', 'Aus CSV-Datei': 'From CSV file', 'Sperren': 'Lock', 'Neu': 'New',
         'Erweiterungen suchen': 'Find extensions', 'Verlauf löschen': 'Clear history',
-        'Mehr': 'More', 'Privater Tab': 'Private tab', 'Privater Tab (Strg+Umschalt+N)': 'Private tab (Ctrl+Shift+N)',
+        'Mehr': 'More', 'Privater Tab': 'Private tab',
         'Geschlossenen Tab öffnen': 'Reopen closed tab', 'Störendes ausblenden': 'Hide distractions',
         'Drucken': 'Print', 'Vollbild': 'Full screen', 'Verkleinern': 'Zoom out', 'Vergrößern': 'Zoom in',
         'Verkleinern (Strg+−)': 'Zoom out (Ctrl+−)', 'Vergrößern (Strg++)': 'Zoom in (Ctrl++)', 'Zurücksetzen (Strg+0)': 'Reset (Ctrl+0)',

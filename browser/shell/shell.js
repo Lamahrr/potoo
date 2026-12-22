@@ -953,7 +953,6 @@ on('back', 'back'); on('forward', 'forward'); on('reload', 'reload');
 on('minimize', 'minimize'); on('maximize', 'maximize'); on('close', 'close');
 on('shield', 'shield');
 on('new', 'newTab');
-on('newPrivate', 'newPrivate');
 
 // --- The menu behind "⋯" ---
 // For everyone who would rather click than learn shortcuts. Like the menu of a tab, it lives in the
