@@ -1,9 +1,12 @@
 #!/bin/bash -ex
 # Puts the built CEF into /app/lib/cef-sdk, laid out like the CEF the cef crate downloads by itself
 # (Release and Resources flattened, archive.json), so Potoo builds against it without the internet.
+# make_distrib.py looks for the build where automate-git.py puts it
+ln -sfn Release out/Release_GN_x64
+rm -rf distrib
 python3 cef/tools/make_distrib.py --output-dir="$PWD/distrib" --ninja-build --x64-build --minimal \
-    --no-archive --no-docs --no-symbols --distrib-subdir=potoo
-sdk=/app/lib/cef-sdk
+    --no-archive --no-docs --no-symbols --no-format --distrib-subdir=potoo
+sdk=${CEF_SDK:-/app/lib/cef-sdk}
 from=$(ls -d distrib/potoo*)
 mkdir -p $sdk
 cp -r "$from"/{include,cmake,libcef_dll,CMakeLists.txt} $sdk/

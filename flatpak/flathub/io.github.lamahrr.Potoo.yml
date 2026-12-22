@@ -96,7 +96,8 @@ modules:
     build-commands:
       - ./bootstrap.sh
       - ninja -C out/ReleaseFree -j$FLATPAK_BUILDER_N_JOBS libffmpeg.so
-      - ninja -C out/Release -j$FLATPAK_BUILDER_N_JOBS cefsimple
+      # cefsimple brings everything libcef needs; make_distrib.py also wants the other two
+      - ninja -C out/Release -j$FLATPAK_BUILDER_N_JOBS cefsimple chrome_sandbox components/resources:about_credits
       - ./install-cef.sh
     # The SDK for building Potoo: not part of the program
     cleanup:

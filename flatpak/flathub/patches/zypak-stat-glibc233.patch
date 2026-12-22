@@ -1,0 +1,46 @@
+From: Potoo
+Subject: Let zypak answer the setuid sandbox check with a new glibc
+
+--- a/sandbox/linux/suid/client/setuid_sandbox_host.cc
++++ b/sandbox/linux/suid/client/setuid_sandbox_host.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "sandbox/linux/suid/client/setuid_sandbox_host.h"
+ 
++#include <dlfcn.h>
+ #include <fcntl.h>
+ #include <stddef.h>
+ #include <stdlib.h>
+@@ -131,6 +132,22 @@
+   return devel_sandbox_path && (*devel_sandbox_path == '\0');
+ }
+ 
++namespace {
++
++// Inside Flatpak, zypak stands in for the setuid helper by hooking the old
++// glibc __xstat64. Built against glibc 2.33 or newer, stat() no longer goes
++// through that hook, so ask it directly when it is there. CFI would stop the
++// call, because the function is only found at run time.
++DISABLE_CFI_ICALL
++int StatSandboxBinary(const char* path, struct stat* st) {
++  using XStat = int (*)(int, const char*, struct stat*);
++  static const XStat xstat =
++      reinterpret_cast<XStat>(dlsym(RTLD_DEFAULT, "__xstat64"));
++  return xstat ? xstat(1, path, st) : stat(path, st);
++}
++
++}  // namespace
++
+ base::FilePath SetuidSandboxHost::GetSandboxBinaryPath() {
+   base::FilePath sandbox_binary;
+   base::FilePath exe_dir;
+@@ -158,7 +175,8 @@
+ void SetuidSandboxHost::PrependWrapper(base::CommandLine* cmd_line) {
+   std::string sandbox_binary(GetSandboxBinaryPath().value());
+   struct stat st;
+-  if (sandbox_binary.empty() || stat(sandbox_binary.c_str(), &st) != 0) {
++  if (sandbox_binary.empty() ||
++      StatSandboxBinary(sandbox_binary.c_str(), &st) != 0) {
+     LOG(FATAL) << "The SUID sandbox helper binary is missing: "
+                << sandbox_binary
+                << " Aborting now. See "
