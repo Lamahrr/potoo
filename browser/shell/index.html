@@ -11,6 +11,7 @@
         <button id="forward" aria-label="Vorwärts"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
         <button id="reload" aria-label="Neu laden"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2v3h-3"/></svg></button>
         <button id="mark" aria-label="Lesezeichen" title="Lesezeichen setzen (Strg+D)"><svg viewBox="0 0 16 16"><path d="M4.5 2.5h7v11L8 10.8l-3.5 2.7z"/></svg></button>
+        <button id="more" aria-label="Mehr" title="Mehr" aria-haspopup="menu"><svg viewBox="0 0 16 16"><path d="M3.5 8h0M8 8h0M12.5 8h0" stroke-width="2.4"/></svg></button>
         <button id="mini" aria-label="Mini-Fenster" hidden><svg viewBox="0 0 16 16"><path d="M13.5 7V4.5a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1H7"/><rect x="9" y="9" width="5" height="4" rx="1"/></svg></button>
     </div>
     <button id="place" title="Suchen oder Adresse eingeben (Strg+L)"></button>
@@ -37,6 +38,7 @@
 <aside id="sidebar">
     <div id="tabs" role="tablist" aria-label="Tabs"></div>
     <button id="new" class="row"><i><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></i><span>Neuer Tab</span></button>
+    <button id="newPrivate" class="row" title="Privater Tab (Strg+Umschalt+N)"><i><svg viewBox="0 0 16 16"><path d="M2 14 14 2M8 8h4.5M5 11V6.5M10.5 5.5 11 1.5" stroke-width="1.6"/></svg></i><span>Privater Tab</span></button>
     <div id="leave" hidden>
         <p></p>
         <button id="stay">Weiterladen</button><button id="leaveAnyway">Trotzdem beenden</button>
@@ -56,6 +58,21 @@
     <hr>
     <button role="menuitem" data-command="closeOthers">Andere schließen</button>
     <button role="menuitem" data-command="close">Schließen</button>
+</div>
+
+<div id="pageMenu" role="menu" tabindex="-1" hidden>
+    <button role="menuitem" data-command="private"><span>Privater Tab</span><kbd>Strg+Umschalt+N</kbd></button>
+    <button role="menuitem" data-command="reopen"><span>Geschlossenen Tab öffnen</span><kbd>Strg+Umschalt+T</kbd></button>
+    <hr>
+    <button role="menuitem" data-command="find" data-page><span>Auf der Seite suchen</span><kbd>Strg+F</kbd></button>
+    <div class="zoom" role="group" aria-label="Zoom"><span>Zoom</span>
+        <button data-command="zoomOut" data-page aria-label="Verkleinern" title="Verkleinern (Strg+−)"><svg viewBox="0 0 16 16"><path d="M4 8h8"/></svg></button>
+        <button data-command="zoomReset" data-page id="zoomLevel" title="Zurücksetzen (Strg+0)"></button>
+        <button data-command="zoomIn" data-page aria-label="Vergrößern" title="Vergrößern (Strg++)"><svg viewBox="0 0 16 16"><path d="M8 4v8M4 8h8"/></svg></button>
+    </div>
+    <button role="menuitem" data-command="pick" data-page><span>Störendes ausblenden</span><kbd>Alt+X</kbd></button>
+    <button role="menuitem" data-command="print" data-page><span>Drucken</span><kbd>Strg+P</kbd></button>
+    <button role="menuitem" data-command="fullscreen"><span>Vollbild</span><kbd>F11</kbd></button>
 </div>
 
 <section id="dark" aria-label="Kein Internet" hidden>

@@ -166,6 +166,21 @@ main.over :is(#sky, #today, #says, #perch, #eggs, #motto) { display: none; }
 #pages dd { margin: 0; }
 
 #settings.news i::after { content: ""; position: absolute; top: 9px; left: 24px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
+/* The menu behind "⋯": in the menu view, which then has exactly its size. */
+.pageMenu, .pageMenu body { background: var(--raised); }
+.pageMenu aside, .pageMenu #tabMenu { display: none !important; }
+#pageMenu { position: fixed; inset: 0 auto auto 0; width: max-content; min-width: 240px; white-space: nowrap; padding: 5px; outline: none; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 13px 13px; }
+#pageMenu > button { display: flex; align-items: center; gap: 16px; width: 100%; padding: 7px 11px; border-radius: 9px; text-align: left; }
+#pageMenu > button span { flex: 1; }
+#pageMenu kbd { font-family: inherit; font-size: 12px; color: var(--muted); }
+#pageMenu > button:hover:enabled, #pageMenu .zoom button:hover:enabled { background: var(--line); }
+#pageMenu button:disabled { opacity: .4; }
+#pageMenu hr { margin: 5px 11px; border: 0; border-top: 1px solid var(--line); }
+#pageMenu .zoom { display: flex; align-items: center; gap: 2px; padding: 3px 3px 3px 11px; }
+#pageMenu .zoom span { flex: 1; }
+#pageMenu .zoom button { height: 28px; min-width: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#pageMenu .zoom button:hover:enabled { color: var(--text); }
+#zoomLevel { min-width: 52px !important; font-size: 13px; }
 #tabMenu { position: fixed; z-index: 5; left: 8px; right: 8px; padding: 5px; border-radius: 13px; background: var(--raised); box-shadow: 0 0 0 1px var(--line), 0 16px 40px rgb(0 0 0 / .35); }
 #tabMenu button { display: block; width: 100%; padding: 7px 11px; border-radius: 9px; text-align: left; }
 #tabMenu button:hover:enabled { background: var(--line); }

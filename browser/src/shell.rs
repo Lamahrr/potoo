@@ -72,6 +72,10 @@ struct Shell {
     menu: BrowserView,
     menu_place: Option<OverlayController>,
     menu_open: bool,
+    /// The menu view shows the menu behind "⋯" instead of the wide sidebar: its place and size.
+    page_menu: Option<Rect>,
+    /// When it last closed. A click on "⋯" that closes it would otherwise open it again at once.
+    page_menu_closed: Option<Instant>,
     tabs: Vec<Tab>,
     active: Option<i32>,
     next_id: i32,
@@ -212,6 +216,8 @@ wrap_window_delegate! {
                 menu: menu.clone(),
                 menu_place: None,
                 menu_open: false,
+                page_menu: None,
+                page_menu_closed: None,
                 tabs: Vec::new(),
                 active: None,
                 next_id: 1,
@@ -401,13 +407,14 @@ fn arrange(stage: &Panel, fullscreen: bool) {
 }
 
 fn layout() {
-    let Some((root, tabs, corners, active, menu, covered, fullscreen)) = with(|shell| {
+    let Some((root, tabs, corners, active, menu, page_menu, covered, fullscreen)) = with(|shell| {
         (
             shell.root.clone(),
             shell.tabs.iter().map(|tab| (tab.id, tab.view.clone())).collect::<Vec<_>>(),
             shell.corners.clone(),
             shell.active,
             shell.menu_place.clone().map(|place| (place, shell.menu_open)),
+            shell.page_menu.clone(),
             shell.page_hidden(),
             shell.fullscreen,
         )
@@ -435,11 +442,20 @@ fn layout() {
     let menu_open = menu.as_ref().is_some_and(|(_, open)| *open) && !fullscreen;
     for (corner, (x, y)) in corners.iter().zip(places) {
         corner.set_bounds(Some(&Rect { x, y, width: CORNER, height: CORNER }));
-        corner.set_visible((shown && !(menu_open && x < MENU_WIDTH)) as i32);
+        corner.set_visible((shown && !(menu_open && page_menu.is_none() && x < MENU_WIDTH)) as i32);
     }
     // Above the page, which must not move or change its size: videos would stutter.
     if let Some((place, _)) = menu {
-        place.set_bounds(Some(&Rect { x: 0, y: HEADER, width: MENU_WIDTH, height: (size.height - HEADER).max(1) }));
+        let bounds = match page_menu {
+            Some(Rect { x, width, height, .. }) => Rect {
+                x: x.min(size.width - width - GAP).max(0),
+                y: HEADER,
+                width,
+                height: height.min(size.height - HEADER).max(1),
+            },
+            None => Rect { x: 0, y: HEADER, width: MENU_WIDTH, height: (size.height - HEADER).max(1) },
+        };
+        place.set_bounds(Some(&bounds));
         place.set_visible(menu_open as i32);
     }
 }
@@ -889,10 +905,28 @@ fn run_in_menu(code: &str) {
 }
 
 fn open_menu(open: bool) {
+    if !open {
+        end_page_menu();
+    }
     let changed = with(|shell| std::mem::replace(&mut shell.menu_open, open) != open);
     if changed == Some(true) {
         layout();
         run(&format!("shell.menuOpen({open})"));
+    }
+}
+
+/// The next time, the menu view opens as the wide sidebar again.
+fn end_page_menu() {
+    let was_page_menu = with(|shell| {
+        let was = shell.page_menu.take().is_some();
+        if was {
+            shell.page_menu_closed = Some(Instant::now());
+        }
+        was
+    });
+    if was_page_menu == Some(true) {
+        run_in_menu("shell.endPageMenu()");
+        layout();
     }
 }
 
@@ -951,7 +985,7 @@ pub fn render() {
                 })
             })
             .collect();
-        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": !updates::in_flatpak() && (updates::available() || updates::ready()), "antics": settings::on("antics") })
+        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": !updates::in_flatpak() && (updates::available() || updates::ready()), "antics": settings::on("antics"), "closed": !shell.closed.is_empty() })
     }) else {
         return;
     };
@@ -1061,10 +1095,40 @@ fn act(message: &Value) -> Option<()> {
                 // Before it is hidden, or the window picks the first button it finds.
                 take_keyboard();
             }
-            open_menu(message["open"].as_bool()?);
+            let open = message["open"].as_bool()?;
+            if open {
+                end_page_menu();
+            }
+            open_menu(open);
         }
         "railLeft" => run_in_menu("shell.railLeft()"),
         "newTab" => open_search("", true, false),
+        "newPrivate" => open_search("", true, true),
+        "pageMenu" => {
+            let recently = with(|shell| shell.page_menu_closed.is_some_and(|when| when.elapsed() < Duration::from_millis(300)))?;
+            if recently {
+                return Some(());
+            }
+            let x = message["x"].as_i64()? as i32 - 4;
+            with(|shell| shell.page_menu = Some(Rect { x, y: HEADER, width: 264, height: 320 }));
+            open_menu(true);
+            layout();
+            if let Some(menu) = with(|shell| shell.menu.clone()) {
+                menu.request_focus();
+            }
+            run_in_menu(&format!("shell.pageMenu({})", zoom_percent().unwrap_or(100)));
+        }
+        "pageMenuSize" => {
+            let (width, height) = (message["width"].as_i64()? as i32, message["height"].as_i64()? as i32);
+            with(|shell| {
+                if let Some(place) = &mut shell.page_menu {
+                    place.width = width.max(200);
+                    place.height = height;
+                }
+            });
+            layout();
+        }
+        "page" => page_command(message["command"].as_str()?)?,
         "tab" => tab_command(id, message["command"].as_str()?)?,
         "moveTab" => move_tab(id, message["index"].as_u64()? as usize),
         // A right click on the narrow sidebar: the menu needs the room of the wide one.
@@ -1453,14 +1517,7 @@ fn shortcut(event: &KeyEvent) -> bool {
                 render();
             }
         }
-        (false, false, true, b'X') => {
-            if let Some(tab) = active_tab() {
-                tab.view.request_focus();
-                if let Some(browser) = &tab.browser {
-                    pages::pick(browser);
-                }
-            }
-        }
+        (false, false, true, b'X') => pick_on_page(),
         (false, false, true, b'P') => {
             if let Some(browser) = active_browser() {
                 pages::toggle_mini(&browser);
@@ -1482,11 +1539,7 @@ fn shortcut(event: &KeyEvent) -> bool {
                 close_tab(tab.id);
             }
         }
-        (true, true, false, b'T') => {
-            if let Some(Some(url)) = with(|shell| shell.closed.pop()) {
-                new_tab(&url);
-            }
-        }
+        (true, true, false, b'T') => reopen_closed(),
         (true, _, false, 0x09) => step_tab(if shift { -1 } else { 1 }),
         (true, false, false, b'1'..=b'9') => {
             let tab = with(|shell| {
@@ -1525,6 +1578,62 @@ fn shortcut(event: &KeyEvent) -> bool {
         _ => return false,
     }
     true
+}
+
+/// Alt+X: the next click hides what it lands on.
+fn pick_on_page() {
+    if let Some(tab) = active_tab() {
+        tab.view.request_focus();
+        if let Some(browser) = &tab.browser {
+            pages::pick(browser);
+        }
+    }
+}
+
+fn reopen_closed() {
+    if let Some(Some(url)) = with(|shell| shell.closed.pop()) {
+        new_tab(&url);
+    }
+}
+
+/// The steps of Chromium's own zoom.
+const ZOOMS: [f64; 15] = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
+
+/// Chromium counts zoom in powers of 1.2.
+fn zoom_percent() -> Option<u32> {
+    let level = active_browser()?.host()?.zoom_level();
+    Some((1.2f64.powf(level) * 100.0).round() as u32)
+}
+
+/// One step bigger or smaller, or back to 100 %.
+fn zoom_step(step: i32) -> Option<u32> {
+    let host = active_browser()?.host()?;
+    let now = 1.2f64.powf(host.zoom_level());
+    let next = match step {
+        0 => 1.0,
+        1 => ZOOMS.into_iter().find(|zoom| *zoom > now + 0.001).unwrap_or(ZOOMS[ZOOMS.len() - 1]),
+        _ => ZOOMS.into_iter().rev().find(|zoom| *zoom < now - 0.001).unwrap_or(ZOOMS[0]),
+    };
+    host.set_zoom_level(next.ln() / 1.2f64.ln());
+    Some((next * 100.0).round() as u32)
+}
+
+/// The entries of the menu behind "⋯".
+fn page_command(command: &str) -> Option<()> {
+    match command {
+        "private" => open_search("", true, true),
+        "reopen" => reopen_closed(),
+        "find" => find_in_page(),
+        "zoomIn" | "zoomOut" | "zoomReset" => {
+            let step = match command { "zoomIn" => 1, "zoomOut" => -1, _ => 0 };
+            run_in_menu(&format!("shell.zoomShown({})", zoom_step(step)?));
+        }
+        "pick" => pick_on_page(),
+        "print" => print(&active_browser()?),
+        "fullscreen" => set_fullscreen(None),
+        _ => {}
+    }
+    Some(())
 }
 
 /// Keys that pages may use themselves, so they only count if the page ignored them.

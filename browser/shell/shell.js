@@ -199,6 +199,12 @@ const shell = globalThis.shell = {
         $('note').textContent = words[what];
     },
     tabMenu: (id, y) => openTabMenu(id, y),
+    pageMenu: zoom => openPageMenu(zoom),
+    zoomShown: zoom => { $('zoomLevel').textContent = `${zoom} %`; },
+    endPageMenu() {
+        $('pageMenu').hidden = true;
+        document.documentElement.classList.remove('pageMenu');
+    },
     // Only works with the focus, which arrives a little later.
     async copy(text) {
         for (let i = 0; i < 40 && !document.hasFocus(); i++) await new Promise(done => setTimeout(done, 25));
@@ -471,7 +477,7 @@ if (menu) {
     $('sidebar').classList.add('open');
     document.addEventListener('mouseenter', () => { inside = true; clearTimeout(leaveTimer); });
     document.addEventListener('mousemove', () => { inside = true; clearTimeout(leaveTimer); });
-    document.documentElement.addEventListener('mouseleave', () => { inside = false; closeMenu(); });
+    document.documentElement.addEventListener('mouseleave', () => { inside = false; if ($('pageMenu').hidden) closeMenu(); });
 } else {
     $('sidebar').addEventListener('mouseenter', () => { hoverTimer = setTimeout(send, 180, 'menu', { open: true }); });
     // Either the wide one has just appeared below the mouse, or the mouse was faster.
@@ -947,6 +953,41 @@ on('back', 'back'); on('forward', 'forward'); on('reload', 'reload');
 on('minimize', 'minimize'); on('maximize', 'maximize'); on('close', 'close');
 on('shield', 'shield');
 on('new', 'newTab');
+on('newPrivate', 'newPrivate');
+
+// --- The menu behind "⋯" ---
+// For everyone who would rather click than learn shortcuts. Like the menu of a tab, it lives in the
+// menu view, which shell.rs then shrinks to the size of the menu, right below the button.
+$('more').addEventListener('click', () => send('pageMenu', { x: Math.round($('more').getBoundingClientRect().left) }));
+function openPageMenu(zoom) {
+    const tab = state.tabs.find(tab => tab.id === state.active);
+    closeTabMenu();
+    document.documentElement.classList.add('pageMenu');
+    $('pageMenu').hidden = false;
+    for (const button of $('pageMenu').querySelectorAll('[data-page]')) button.disabled = !tab?.site;
+    $('pageMenu').querySelector('[data-command=reopen]').disabled = !state.closed;
+    shell.zoomShown(zoom);
+    send('pageMenuSize', { width: Math.ceil($('pageMenu').offsetWidth), height: Math.ceil($('pageMenu').offsetHeight) });
+    // The arrow keys start from here.
+    $('pageMenu').focus();
+}
+$('pageMenu').addEventListener('click', event => {
+    const command = event.target.closest('button')?.dataset.command;
+    if (!command) return;
+    if (command.startsWith('zoom')) return send('page', { command });
+    closeMenu();
+    send('page', { command });
+});
+$('pageMenu').addEventListener('keydown', event => {
+    const all = [...$('pageMenu').querySelectorAll('button:enabled')], at = all.indexOf(document.activeElement);
+    if (event.key === 'Escape') { clicked = true; closeMenu(); }
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        all[(at + (event.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]?.focus();
+    }
+});
+// A click on the page or anywhere else takes the focus away.
+if (menu) addEventListener('blur', () => { if (!$('pageMenu').hidden) closeMenu(); });
 $('place').addEventListener('click', () => send('editAddress'));
 // No menu on buttons and tabs, but text fields keep theirs for pasting with only a mouse.
 document.addEventListener('contextmenu', event => {
