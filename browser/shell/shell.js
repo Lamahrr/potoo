@@ -6,7 +6,7 @@ const send = (action, data = {}) => globalThis.potooSend?.(JSON.stringify({ acti
 const on = (id, action) => $(id).addEventListener('click', () => send(action));
 
 const menu = location.pathname === '/menu';   // See "Sidebar" below
-let state = { tabs: [], active: null, downloads: [] };
+let state = { tabs: [], active: null, downloads: [], closed: [] };
 let over = false;      // Search box is open above a page
 let results = [], chosen = 0;
 const corner = newBird();
@@ -358,7 +358,6 @@ function openTabMenu(id, y) {
     entry('pin').textContent = tab.pinned ? T('Nicht mehr anheften', 'Unpin') : T('Anheften', 'Pin');
     entry('mute').textContent = tab.muted ? T('Ton an', 'Unmute') : T('Ton aus', 'Mute');
     entry('mute').disabled = tab.asleep;
-    entry('closeOthers').disabled = !state.tabs.some(other => other.id !== id && !other.pinned);
     $('tabMenu').hidden = false;
     $('tabMenu').style.top = `${Math.max(4, Math.min(y, innerHeight - $('tabMenu').offsetHeight - 8))}px`;
 }
@@ -1050,18 +1049,27 @@ function openPageMenu(zoom) {
     document.documentElement.classList.add('pageMenu');
     $('pageMenu').hidden = false;
     for (const button of $('pageMenu').querySelectorAll('[data-page]')) button.disabled = !tab?.site;
-    $('pageMenu').querySelector('[data-command=reopen]').disabled = !state.closed;
-    shell.zoomShown(zoom);
+    // The tabs closed last, newest first: one of them was probably closed by mistake.
+    $('recent').hidden = !state.closed.length;
+    $('recent').querySelectorAll('button').forEach(button => button.remove());
+    $('recent').append(...state.closed.map((tab, index) => {
+        const button = make('button', '', { role: 'menuitem', title: tab.site ?? '' });
+        button.dataset.command = 'reopen';
+        button.dataset.index = index;
+        button.append(make('span', tab.title || tab.site || T('Ohne Titel', 'Untitled')));
+        if (index === 0) button.append(make('kbd', T('Strg+Umschalt+T', 'Ctrl+Shift+T')));
+        return button;
+    }));    shell.zoomShown(zoom);
     send('pageMenuSize', { width: Math.ceil($('pageMenu').offsetWidth), height: Math.ceil($('pageMenu').offsetHeight) });
     // The arrow keys start from here.
     $('pageMenu').focus();
 }
 $('pageMenu').addEventListener('click', event => {
-    const command = event.target.closest('button')?.dataset.command;
+    const button = event.target.closest('button'), command = button?.dataset.command;
     if (!command) return;
     if (command.startsWith('zoom')) return send('page', { command });
     closeMenu();
-    send('page', { command });
+    send('page', { command, index: Number(button.dataset.index ?? 0) });
 });
 $('pageMenu').addEventListener('keydown', event => {
     const all = [...$('pageMenu').querySelectorAll('button:enabled')], at = all.indexOf(document.activeElement);

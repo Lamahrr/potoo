@@ -79,7 +79,8 @@ struct Shell {
     tabs: Vec<Tab>,
     active: Option<i32>,
     next_id: i32,
-    closed: Vec<String>,
+    /// Address and title of closed tabs, the last one at the end.
+    closed: Vec<(String, String)>,
     /// Holds the cookies of the private tabs, in memory only.
     private: Option<RequestContext>,
     /// Closed tabs whose downloads are still running, with the number of their browser.
@@ -664,14 +665,6 @@ fn tab_command(id: i32, command: &str) -> Option<()> {
         "reload" if tab.asleep => select(id),
         "reload" => tab.browser?.reload(),
         "copy" => copy(&tab.url),
-        "closeOthers" => {
-            let others = with(|shell| {
-                let others = shell.tabs.iter().filter(|other| other.id != id && !other.pinned);
-                others.map(|tab| tab.id).collect::<Vec<_>>()
-            })?;
-            select(id);
-            others.into_iter().for_each(close_tab);
-        }
         _ => {}
     }
     Some(())
@@ -799,7 +792,13 @@ fn close_tab(id: i32) {
         let index = shell.tabs.iter().position(|tab| tab.id == id)?;
         let tab = shell.tabs.remove(index);
         if !tab.private {
-            shell.closed.push(tab.url.clone());
+            if tab.url.starts_with("http") {
+                shell.closed.push((tab.url.clone(), tab.title.clone()));
+                // Enough to find one again, not a second history.
+                if shell.closed.len() > 25 {
+                    shell.closed.remove(0);
+                }
+            }
         } else if !shell.tabs.iter().any(|tab| tab.private) {
             // Its cookies end with the last tab that uses them.
             shell.private = None;
@@ -985,7 +984,7 @@ pub fn render() {
                 })
             })
             .collect();
-        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": !updates::in_flatpak() && (updates::available() || updates::ready()), "antics": settings::on("antics"), "closed": !shell.closed.is_empty() })
+        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": !updates::in_flatpak() && (updates::available() || updates::ready()), "antics": settings::on("antics"), "closed": shell.closed.iter().rev().take(6).map(|(url, title)| json!({ "title": title, "site": state::site_of(url) })).collect::<Vec<_>>() })
     }) else {
         return;
     };
@@ -1128,7 +1127,7 @@ fn act(message: &Value) -> Option<()> {
             });
             layout();
         }
-        "page" => page_command(message["command"].as_str()?)?,
+        "page" => page_command(message["command"].as_str()?, message)?,
         "tab" => tab_command(id, message["command"].as_str()?)?,
         "moveTab" => move_tab(id, message["index"].as_u64()? as usize),
         // A right click on the narrow sidebar: the menu needs the room of the wide one.
@@ -1556,7 +1555,7 @@ fn shortcut(event: &KeyEvent) -> bool {
                 close_tab(tab.id);
             }
         }
-        (true, true, false, b'T') => reopen_closed(),
+        (true, true, false, b'T') => reopen_closed(0),
         (true, _, false, 0x09) => step_tab(if shift { -1 } else { 1 }),
         (true, false, false, b'1'..=b'9') => {
             let tab = with(|shell| {
@@ -1607,9 +1606,15 @@ fn pick_on_page() {
     }
 }
 
-fn reopen_closed() {
-    if let Some(Some(url)) = with(|shell| shell.closed.pop()) {
+/// `back`: 0 is the tab closed last, 1 the one before, and so on.
+fn reopen_closed(back: usize) {
+    let url = with(|shell| {
+        let index = shell.closed.len().checked_sub(back + 1)?;
+        Some(shell.closed.remove(index).0)
+    });
+    if let Some(Some(url)) = url {
         new_tab(&url);
+        render();
     }
 }
 
@@ -1636,10 +1641,10 @@ fn zoom_step(step: i32) -> Option<u32> {
 }
 
 /// The entries of the menu behind "⋯".
-fn page_command(command: &str) -> Option<()> {
+fn page_command(command: &str, message: &Value) -> Option<()> {
     match command {
         "private" => open_search("", true, true),
-        "reopen" => reopen_closed(),
+        "reopen" => reopen_closed(message["index"].as_u64().unwrap_or(0) as usize),
         "find" => find_in_page(),
         "zoomIn" | "zoomOut" | "zoomReset" => {
             let step = match command { "zoomIn" => 1, "zoomOut" => -1, _ => 0 };

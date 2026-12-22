@@ -54,14 +54,12 @@
     <button role="menuitem" data-command="reload">Neu laden</button>
     <button role="menuitem" data-command="duplicate">Duplizieren</button>
     <button role="menuitem" data-command="copy">Adresse kopieren</button>
-    <hr>
-    <button role="menuitem" data-command="closeOthers">Andere schließen</button>
     <button role="menuitem" data-command="close">Schließen</button>
 </div>
 
 <div id="pageMenu" role="menu" tabindex="-1" hidden>
     <button role="menuitem" data-command="private"><span>Privater Tab</span><kbd>Strg+Umschalt+N</kbd></button>
-    <button role="menuitem" data-command="reopen"><span>Geschlossenen Tab öffnen</span><kbd>Strg+Umschalt+T</kbd></button>
+    <div id="recent" role="group" aria-labelledby="recentTitle"><hr><h3 id="recentTitle">Zuletzt geschlossen</h3></div>
     <hr>
     <button role="menuitem" data-command="find" data-page><span>Auf der Seite suchen</span><kbd>Strg+F</kbd></button>
     <div class="zoom" role="group" aria-label="Zoom"><span>Zoom</span>

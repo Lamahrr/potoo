@@ -454,7 +454,7 @@ await test('private tab: own cookies, no history', async () => {
     equal(await inPage('/geheim', 'document.cookie'), ''); await close('Geheim');
     equal(await inPage('/links', 'document.cookie'), 'a=1');
 });
-await test('tab menu: pin, mute, duplicate, close others', async () => {
+await test('tab menu: pin, mute, duplicate; recently closed', async () => {
     for (const name of ['eins', 'zwei']) { await act({ action: 'go', url: `${site}/${name}`, newTab: true }); await sleep(500); }
     await tabs(['Links', 'Eins', 'Zwei']);
     mouse('mousemove', 28, 105, 'click', 3); await until('menu', () => menu(`!$('tabMenu').hidden`)); await sleep(300); picture('24-tabmenu');
@@ -463,7 +463,13 @@ await test('tab menu: pin, mute, duplicate, close others', async () => {
     await act({ action: 'moveTab', id, index: 2 }); await tabs(['Eins', 'Links', 'Zwei']);
     await act({ action: 'tab', id, command: 'mute' }); await until('muted', async () => (await state()).tabs[0].muted); picture('25-angeheftet');
     await act({ action: 'tab', id, command: 'duplicate' }); await until('copy', async () => (await titles()).filter(t => t === 'Eins').length === 2);
-    await act({ action: 'tab', id, command: 'closeOthers' }); await tabs(['Eins']);
+    for (const other of (await state()).tabs.filter(tab => tab.id !== id)) await act({ action: 'closeTab', id: other.id });
+    await tabs(['Eins']);
+    equal((await state()).closed.map(tab => tab.title).slice(0, 3).join(), 'Zwei,Links,Eins');
+    await act({ action: 'page', command: 'reopen', index: 1 }); await tabs(['Eins', 'Links']);
+    equal((await state()).closed.map(tab => tab.title).slice(0, 2).join(), 'Zwei,Eins');
+    for (const other of (await state()).tabs.filter(tab => tab.id !== id)) await act({ action: 'closeTab', id: other.id });
+    await tabs(['Eins']);
 });
 await test('drag a tab to another place', async () => {
     for (const name of ['zwei', 'links']) { await act({ action: 'go', url: `${site}/${name}`, newTab: true }); await sleep(500); }

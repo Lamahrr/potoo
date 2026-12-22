@@ -17,7 +17,7 @@ if (EN) {
         'Neuer Tab': 'New tab', 'Weiterladen': 'Keep downloading', 'Trotzdem beenden': 'Quit anyway', 'Download-Ordner öffnen': 'Open the downloads folder',
         'Lesezeichen (Strg+Umschalt+O) und Verlauf (Strg+H)': 'Bookmarks (Ctrl+Shift+O) and history (Ctrl+H)', 'Bibliothek': 'Library',
         'Einstellungen (Strg+Komma)': 'Settings (Ctrl+Comma)', 'Einstellungen': 'Settings', 'Duplizieren': 'Duplicate', 'Adresse kopieren': 'Copy address',
-        'Andere schließen': 'Close others', 'Kein Internet': 'No internet',
+        'Kein Internet': 'No internet',
         'Fang Falter, bis das Netz wieder da ist. Die Seite lädt dann von selbst.': 'Catch moths until the net is back. The page then loads by itself.',
         'Suchen oder Adresse eingeben': 'Search or enter address', 'Meistbesucht': 'Most visited', 'Getarnt unterwegs': 'Out in disguise',
         'Potoo merkt sich hier nichts: kein Verlauf, und die Cookies sind weg, sobald du den letzten privaten Tab schließt. Websites und dein Netzwerk sehen dich trotzdem.':
@@ -29,7 +29,7 @@ if (EN) {
         'Als Standardbrowser festlegen': 'Make Potoo the default browser', 'Los geht’s': 'Let’s go', 'Alles Weitere steckt hinter': 'Everything else is behind',
         'oben. Die Einstellungen sind unten in der Leiste.': 'at the top. The settings are at the bottom of the sidebar.',
         'Mehr': 'More', 'Privater Tab': 'Private tab',
-        'Geschlossenen Tab öffnen': 'Reopen closed tab', 'Störendes ausblenden': 'Hide distractions',
+        'Zuletzt geschlossen': 'Recently closed', 'Störendes ausblenden': 'Hide distractions',
         'Drucken': 'Print', 'Vollbild': 'Full screen', 'Verkleinern': 'Zoom out', 'Vergrößern': 'Zoom in',
         'Verkleinern (Strg+−)': 'Zoom out (Ctrl+−)', 'Vergrößern (Strg++)': 'Zoom in (Ctrl++)', 'Zurücksetzen (Strg+0)': 'Reset (Ctrl+0)',
         'Strg+Umschalt+N': 'Ctrl+Shift+N', 'Strg+Umschalt+T': 'Ctrl+Shift+T', 'Strg+F': 'Ctrl+F', 'Strg+P': 'Ctrl+P',
