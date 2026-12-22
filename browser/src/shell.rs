@@ -1082,7 +1082,8 @@ fn act(message: &Value) -> Option<()> {
             render();
             match active_tab() {
                 Some(tab) => tab.view.request_focus(),
-                None => focus_shell(),
+                // Without any tab, as on the very first start: the start page instead of an empty window.
+                None => open_search("", true, false),
             }
         }
         "refresh" => render(),
@@ -1138,8 +1139,19 @@ fn act(message: &Value) -> Option<()> {
         "start" => {
             let pages = json!(history::favourites(6));
             let today = state::blocked_today(message["day"].as_str()?);
-            run(&format!("shell.start({}, {today}, {pages})", state::total_blocked()));
+            let week = state::week(message["week"].as_str().unwrap_or_default());
+            // Only once, and only in a profile of its own: not for the old interface's.
+            let welcome = (!state::data_dir().join(WELCOMED).exists()).then(|| json!({ "sources": bookmarks::sources() }));
+            run(&format!("shell.start({}, {today}, {pages}, {week}, {})", state::total_blocked(), json!(welcome)));
         }
+        "welcomed" => {
+            if let Err(error) = std::fs::write(state::data_dir().join(WELCOMED), "") {
+                eprintln!("potoo: cannot note that the welcome was shown: {error}");
+            }
+        }
+        "importAll" => run(&format!("shell.welcomeImported({})", json!(bookmarks::import_all()))),
+        "checkDefault" => in_background(|| format!("shell.isDefault({})", is_default())),
+        "toldWeek" => state::told_week(),
         // Counting starts with the first look at a new day.
         "day" => {
             state::blocked_today(message["day"].as_str()?);
@@ -1342,6 +1354,8 @@ fn act(message: &Value) -> Option<()> {
             with(|shell| shell.closed.clear());
             save_session();
         }
+        "editBookmark" => bookmarks::edit(message["url"].as_str()?, message["title"].as_str()?, message["folder"].as_str()?),
+        "renameFolder" => bookmarks::rename_folder(message["from"].as_str()?, message["to"].as_str()?),
         "importBrave" => run(&format!("shell.imported({})", json!(bookmarks::import_brave()))),
         "openFind" => find_in_page(),
         "find" => {
@@ -1378,11 +1392,15 @@ fn send_settings() {
     data["chromium"] = json!(format!("{}.{}.{build}.{patch}", sys::CHROME_VERSION_MAJOR, sys::CHROME_VERSION_MINOR));
     data["version"] = json!(env!("CARGO_PKG_VERSION").trim_end_matches(".0"));
     run(&format!("shell.settings({data})"));
-    in_background(|| {
-        let answer = std::process::Command::new("xdg-settings").args(["get", "default-web-browser"]).output();
-        let ours = answer.is_ok_and(|answer| String::from_utf8_lossy(&answer.stdout).trim() == format!("{}.desktop", state::APP_ID));
-        format!("shell.isDefault({ours})")
-    });
+    in_background(|| format!("shell.isDefault({})", is_default()));
+}
+
+/// Marks that the welcome of the first start was shown.
+const WELCOMED: &str = "welcomed";
+
+fn is_default() -> bool {
+    let answer = std::process::Command::new("xdg-settings").args(["get", "default-web-browser"]).output();
+    answer.is_ok_and(|answer| String::from_utf8_lossy(&answer.stdout).trim() == format!("{}.desktop", state::APP_ID))
 }
 
 fn toggle_bookmark() -> Option<()> {

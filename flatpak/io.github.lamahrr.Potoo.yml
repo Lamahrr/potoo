@@ -18,8 +18,13 @@ finish-args:
   - --socket=pulseaudio
   - --device=dri
   - --filesystem=xdg-download
-  # Only to read bookmarks and passwords when taking them over from Brave
+  # Only to read bookmarks (and Brave's passwords) when taking them over from Brave, Chrome or Chromium
   - --filesystem=xdg-config/BraveSoftware:ro
+  - --filesystem=xdg-config/google-chrome:ro
+  - --filesystem=xdg-config/chromium:ro
+  - --filesystem=~/.var/app/com.brave.Browser/config/BraveSoftware:ro
+  - --filesystem=~/.var/app/com.google.Chrome/config/google-chrome:ro
+  - --filesystem=~/.var/app/org.chromium.Chromium/config/chromium:ro
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.freedesktop.ScreenSaver
   - --talk-name=org.freedesktop.FileManager1

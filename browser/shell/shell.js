@@ -15,6 +15,8 @@ $('logo').append(corner);
 let hunted = { time: 0 };
 let demo = false;      // An antic is being tried out from the settings
 const today = () => new Date().toLocaleDateString('sv');   // 2026-12-20
+// The Monday of this week, which names it
+const monday = () => { const date = new Date(); date.setDate(date.getDate() - (date.getDay() + 6) % 7); return date.toLocaleDateString('sv'); };
 
 const shell = globalThis.shell = {
     render(next) {
@@ -164,11 +166,19 @@ const shell = globalThis.shell = {
         load();
         $('note').textContent = count === null ? T('In dieser Datei habe ich keine Passwörter gefunden.', 'I found no passwords in this file.') : T(`${count} ${count === 1 ? 'Passwort' : 'Passwörter'} übernommen. Lösch die Datei jetzt, sie ist nicht verschlüsselt.`, `${count} ${count === 1 ? 'password' : 'passwords'} imported. Delete the file now, it is not encrypted.`);
     },
+    welcomeImported(count) {
+        $('welcomeImport').disabled = true;
+        $('welcomeNote').textContent = count === null ? T('Dort habe ich keine Lesezeichen gefunden.', 'I found no bookmarks there.')
+            : count === 1 ? T('Ein Lesezeichen übernommen. Es liegt in der Bibliothek.', 'One bookmark imported. It is in the library.')
+            : T(`${count} Lesezeichen übernommen. Sie liegen in der Bibliothek.`, `${count} bookmarks imported. They are in the library.`);
+    },
     exported(path, good) { $('note').textContent = good ? T(`Gespeichert als ${path}. Nicht verschlüsselt, also danach löschen.`, `Saved as ${path}. Not encrypted, so delete it afterwards.`) : T('Das hat nicht geklappt.', 'That did not work.'); },
     settings(data) { if (view === 'settings') renderSettings(data); },
-    start(total, eatenToday, pages) {
+    start(total, eatenToday, pages, week, welcome) {
         if (!$('palette').classList.contains('scene') || secret || demo || flight.running) return;
-        bird.arrive(false, { eaten: total, eatenToday, open: state.tabs.length, antics: state.antics });
+        weekSeen = { eaten: week.eaten, site: week.site, ...week.last };
+        bird.arrive(false, { eaten: total, eatenToday, open: state.tabs.length, antics: state.antics, review: welcome ? null : week });
+        if (welcome) { greet(welcome); return; }
         $('eggs').replaceChildren(...pages.map(page => {
             const egg = make('button', '', { title: page.url }), shell = make('i', ''), letter = make('b', page.site[0].toUpperCase());
             shell.append(letter);
@@ -182,6 +192,7 @@ const shell = globalThis.shell = {
         }));
     },
     isDefault(yes) {
+        if (yes) $('welcomeDefault').hidden = true;
         if (view !== 'settings') return;
         $('makeDefault').disabled = yes;
         $('makeDefault').textContent = yes ? T('Ist Standard', 'Is the default') : T('Als Standard festlegen', 'Make default');
@@ -194,6 +205,11 @@ const shell = globalThis.shell = {
             start: good ? T('Das Update läuft in einem eigenen Fenster.', 'The update runs in a window of its own.') : T('Das Update ließ sich nicht starten.', 'The update could not be started.'),
             default: good ? T('Potoo ist jetzt dein Standardbrowser.', 'Potoo is now your default browser.') : T('Das hat nicht geklappt. Lege Potoo in den Systemeinstellungen fest.', 'That did not work. Choose Potoo in the system settings.'),
         };
+        if (what === 'default' && !$('welcome').hidden) {
+            $('welcomeNote').textContent = words.default;
+            $('welcomeDefault').hidden = good;
+            return;
+        }
         if (view !== 'settings') return;
         send('settings');
         $('note').textContent = words[what];
@@ -507,8 +523,10 @@ function openPalette(abovePage, isSecret = false, scene = true) {
     $('palette').classList.toggle('scene', scene);
     $('palette').classList.remove('typing');
     $('eggs').replaceChildren();
+    $('welcome').hidden = true;
     moveSky();
-    if (scene) { bird.arrive(secret, { open: state.tabs.length, antics: state.antics }); if (!secret) send('start', { day: today() }); }
+    season.update(state.antics && !secret);
+    if (scene) { bird.arrive(secret, { open: state.tabs.length, antics: state.antics }); if (!secret) send('start', { day: today(), week: monday() }); }
     $('palette').style.removeProperty('--backdrop');
     $('palette').hidden = false;
     if (scene) bird.settle();
@@ -581,6 +599,7 @@ function stage(open) {
 }
 function endDemo() {
     demo = false;
+    season.update(state.antics && !secret);
     dark.hide();
     bird.leave();
     over = false;
@@ -616,7 +635,32 @@ const TRICKS = [
         dark.show(T('Zurück', 'Back'), endDemo);
     }],
     ...WORDS.map(entry => [entry.label, () => { stage(1); typeOut(entry.word); }]),
+    [T('Wochenrückblick', 'Week in review'), () => { stage(1); bird.review(weekSeen?.eaten ? weekSeen : { eaten: 1240, site: 'youtube.com' }); }],
+    ...[[T('Schnee', 'Snow'), 'winter'], [T('Blüten', 'Blossoms'), 'spring'], [T('Glühwürmchen', 'Fireflies'), 'summer'], [T('Herbstlaub', 'Autumn leaves'), 'autumn'], [T('Silvester', 'New Year’s Eve'), 'newyear']]
+        .map(([name, kind]) => [name, () => { stage(1); season.show(kind); bird.seasonSays(kind === 'newyear' ? 'eve' : kind); }]),
 ];
+// --- The first start ---
+function greet({ sources }) {
+    $('eggs').replaceChildren();
+    $('welcome').hidden = false;
+    $('welcomeNote').textContent = '';
+    $('welcomeImport').hidden = !sources.length;
+    $('welcomeImport').disabled = false;
+    $('welcomeImport').textContent = T(`Lesezeichen aus ${listed(sources)} übernehmen`, `Import bookmarks from ${listed(sources)}`);
+    $('welcomeDefault').hidden = false;
+    send('checkDefault');
+    bird.welcome();
+}
+const listed = names => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${T('und', 'and')} ${names.at(-1)}`;
+$('welcomeImport').addEventListener('click', () => send('importAll'));
+$('welcomeDefault').addEventListener('click', () => send('makeDefault'));
+$('welcomeDone').addEventListener('click', () => {
+    $('welcome').hidden = true;
+    send('welcomed');
+    $('query').focus();
+});
+// What the start page last heard about this week, for the button above.
+let weekSeen = null;
 function tricks() {
     const list = make('div', '', { className: 'tricks' });
     list.append(...TRICKS.map(([name, run]) => {
@@ -694,14 +738,16 @@ function renderLibrary(list, more) {
     }
     // Bookmarks outside of any folder come first.
     const names = [...groups.keys()].sort((a, b) => view === 'history' ? 0 : (a !== '') - (b !== ''));
+    folders = view === 'bookmarks' ? names.filter(Boolean) : [];
     $('pages').replaceChildren(...names.flatMap(name => {
         const title = document.createElement('h2');
         title.textContent = name;
+        if (view === 'bookmarks' && name) title.append(pencil(T('Ordner umbenennen', 'Rename folder'), () => renameFolder(title, name)));
         return [...(name ? [title] : []), ...groups.get(name).map(makePage)];
     }));
     const hint = document.createElement('p');
     if (!list.length) hint.textContent = $('filter').value ? T('Nichts gefunden.', 'Nothing found.')
-        : view === 'history' ? T('Noch keine besuchten Seiten.', 'No visited pages yet.') : view === 'extensions' ? T('Noch keine Erweiterungen.', 'No extensions yet.') : T('Noch keine Lesezeichen. Strg+D merkt sich die offene Seite.', 'No bookmarks yet. Ctrl+D keeps the open page.');
+        : view === 'history' ? T('Noch keine besuchten Seiten.', 'No visited pages yet.') : view === 'extensions' ? T('Noch keine Erweiterungen.', 'No extensions yet.') : T('Noch keine Lesezeichen. Das Lesezeichen-Symbol oben oder Strg+D merkt sich die offene Seite.', 'No bookmarks yet. The bookmark button at the top or Ctrl+D keeps the open page.');
     if (more) hint.textContent = T('Ältere Seiten findest du über das Suchfeld.', 'Older pages turn up when you search.');
     if (!list.length) $('pages').append(newBird(...($('filter').value ? [] : ['asleep'])));
     if (hint.textContent) $('pages').append(hint);
@@ -737,7 +783,47 @@ function makePage(item) {
     row.firstElementChild.addEventListener('click', event => go(event.ctrlKey));
     row.firstElementChild.addEventListener('mousedown', event => { if (event.button === 1) { event.preventDefault(); go(true); } });
     row.lastElementChild.addEventListener('click', () => { send('forget', { view, url: item.url }); load(); });
+    if (view === 'bookmarks') row.lastElementChild.before(pencil(T('Bearbeiten', 'Edit'), () => editBookmark(row, item)));
     return row;
+}
+// --- Changing bookmarks ---
+let folders = [];   // Those of the bookmarks shown, for the suggestions
+function pencil(label, edit) {
+    const button = make('button', '', { className: 'edit', ariaLabel: label, title: label });
+    button.innerHTML = '<svg viewBox="0 0 16 16"><path d="M10.5 3.5l2 2L6 12H4v-2zM9 5l2 2"/></svg>';
+    button.addEventListener('click', edit);
+    return button;
+}
+// Enter keeps it, Esc or leaving it as it was changes nothing.
+function editing(form, done) {
+    form.addEventListener('submit', event => { event.preventDefault(); done(); });
+    form.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); load(); } });
+    form.querySelector('[data-cancel]')?.addEventListener('click', load);
+}
+function editBookmark(row, item) {
+    const form = make('form', '', { className: 'page editing' });
+    const name = field('title', T('Name', 'Name')), folder = field('folder', T('Ordner (leer: keiner)', 'Folder (empty: none)'));
+    name.value = item.title;
+    folder.value = item.folder ?? '';
+    folder.setAttribute('list', 'folderList');
+    const list = make('datalist', '', { id: 'folderList' });
+    list.append(...folders.map(name => make('option', '', { value: name })));
+    form.append(name, folder, list, make('button', T('Speichern', 'Save'), { className: 'mini' }), make('button', T('Abbrechen', 'Cancel'), { className: 'mini', type: 'button' }));
+    form.lastElementChild.dataset.cancel = '';
+    editing(form, () => { send('editBookmark', { url: item.url, title: name.value, folder: folder.value }); load(); });
+    row.replaceWith(form);
+    name.focus();
+    name.select();
+}
+function renameFolder(title, name) {
+    const form = make('form', '', { className: 'page editing' }), input = field('folder', T('Ordnername (leer: Ordner auflösen)', 'Folder name (empty: dissolve the folder)'));
+    input.value = name;
+    form.append(input, make('button', T('Umbenennen', 'Rename'), { className: 'mini' }), make('button', T('Abbrechen', 'Cancel'), { className: 'mini', type: 'button' }));
+    form.lastElementChild.dataset.cancel = '';
+    editing(form, () => { send('renameFolder', { from: name, to: input.value }); load(); });
+    title.replaceWith(form);
+    input.focus();
+    input.select();
 }
 // --- Passwords ---
 function field(name, placeholder, type = 'text') {
@@ -1000,6 +1086,7 @@ const tick = () => {
     $('clock').textContent = now.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
     $('date').textContent = now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
     moveSky();
+    if (!$('palette').hidden && !demo) season.update(state.antics && !secret);
     if (!menu && today() !== day) { day = today(); send('day', { day }); }
     setTimeout(tick, 60_000 - (now % 60_000));
 };

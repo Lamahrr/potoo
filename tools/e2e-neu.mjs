@@ -608,7 +608,7 @@ await test('left alone it becomes a branch, the mouse catches it', async () => {
     mouse('mousemove', 500, 600); mouse('mousemove', 540, 620); await sleep(200); equal(await shell('bird.mood'), 'awake'); key('Escape'); await sleep(300);
 });
 await test('every button in the settings, and back again', async () => {
-    key('ctrl+comma'); await has('.tricks button'); const names = JSON.parse(await shell(`JSON.stringify(TRICKS.map(t => t[0]))`)); equal(names.length, 16);
+    key('ctrl+comma'); await has('.tricks button'); const names = JSON.parse(await shell(`JSON.stringify(TRICKS.map(t => t[0]))`)); equal(names.length, 22);
     const tabsBefore = (await state()).tabs.length;
     for (const name of names) {
         await trick(name); await sleep(450);

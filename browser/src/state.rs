@@ -160,8 +160,80 @@ pub fn update_engine() -> bool {
 pub fn count_blocked(top: &str) {
     BLOCKED.fetch_add(1, Ordering::Relaxed);
     if let Some(site) = site_of(top) {
+        *WEEK.lock().unwrap().sites.entry(site.clone()).or_default() += 1;
         *BLOCKED_ON.lock().unwrap().entry(site).or_default() += 1;
     }
+}
+
+// --- The week in review ---
+
+/// What the bird ate this week, and the summary of the last one until it has told it.
+#[derive(Default)]
+struct Week {
+    /// The Monday it began, as the interface names it: "2026-12-21".
+    name: String,
+    /// `total_blocked()` when it began.
+    start: u64,
+    sites: HashMap<String, u64>,
+    last: Option<serde_json::Value>,
+}
+
+static WEEK: LazyLock<Mutex<Week>> = LazyLock::new(|| Mutex::new(load_week()));
+
+fn week_path() -> PathBuf {
+    data_dir().join("blocked-week.json")
+}
+
+fn load_week() -> Week {
+    let saved: serde_json::Value =
+        fs::read(week_path()).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
+    Week {
+        name: saved["name"].as_str().unwrap_or_default().to_owned(),
+        start: saved["start"].as_u64().unwrap_or_default(),
+        sites: saved["sites"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(site, count)| Some((site.clone(), count.as_u64()?)))
+            .collect(),
+        last: Some(saved["last"].clone()).filter(|last| last.is_object()),
+    }
+}
+
+fn save_week(week: &Week) {
+    let data = serde_json::json!({ "name": week.name, "start": week.start, "sites": week.sites, "last": week.last });
+    if let Err(error) = fs::write(week_path(), data.to_string()) {
+        eprintln!("potoo: cannot save the week in review: {error}");
+    }
+}
+
+fn favourite(sites: &HashMap<String, u64>) -> Option<&String> {
+    sites.iter().max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0))).map(|(site, _)| site)
+}
+
+/// This week so far, and the last one if the bird has not told about it yet. Starts a new week when
+/// `name`, the Monday of this one, has changed.
+pub fn week(name: &str) -> serde_json::Value {
+    let total = total_blocked();
+    let mut week = WEEK.lock().unwrap();
+    if week.name != name {
+        // Only a full week before this one is worth telling about, and only if anything was eaten.
+        let eaten = total.saturating_sub(week.start);
+        week.last = (!week.name.is_empty() && eaten > 0)
+            .then(|| serde_json::json!({ "eaten": eaten, "site": favourite(&week.sites) }));
+        week.name = name.to_owned();
+        week.start = total;
+        week.sites.clear();
+        save_week(&week);
+    }
+    serde_json::json!({ "eaten": total.saturating_sub(week.start), "site": favourite(&week.sites), "last": week.last })
+}
+
+/// The bird has told about the last week.
+pub fn told_week() {
+    let mut week = WEEK.lock().unwrap();
+    week.last = None;
+    save_week(&week);
 }
 
 /// Blocked before this start.
@@ -196,6 +268,10 @@ pub fn blocked_today(day: &str) -> u64 {
 pub fn save_total() {
     if let Err(error) = fs::write(total_path(), total_blocked().to_string()) {
         eprintln!("potoo: cannot save the number of blocked requests: {error}");
+    }
+    let week = WEEK.lock().unwrap();
+    if !week.name.is_empty() {
+        save_week(&week);
     }
 }
 

@@ -76,6 +76,36 @@ pub fn remove(url: &str) {
     save(&list);
 }
 
+/// A new name or folder. An empty name keeps the address as its name.
+pub fn edit(url: &str, title: &str, folder: &str) {
+    let mut list = LIST.lock().unwrap();
+    if let Some(item) = list.iter_mut().find(|item| item.url == url) {
+        item.title = if title.trim().is_empty() { url.to_owned() } else { title.trim().to_owned() };
+        item.folder = tidy_folder(folder);
+        save(&list);
+    }
+}
+
+/// Renames a folder, and the folders inside it with it. An empty name takes the bookmarks out.
+pub fn rename_folder(from: &str, to: &str) {
+    let to = tidy_folder(to);
+    let inner = format!("{from} / ");
+    let mut list = LIST.lock().unwrap();
+    for item in list.iter_mut() {
+        if item.folder == from {
+            item.folder = to.clone();
+        } else if let Some(rest) = item.folder.strip_prefix(&inner) {
+            item.folder = if to.is_empty() { rest.to_owned() } else { format!("{to} / {rest}") };
+        }
+    }
+    save(&list);
+}
+
+/// "a/b" and "a / b " both become "a / b", like the folders taken over from Brave.
+fn tidy_folder(folder: &str) -> String {
+    folder.split('/').map(str::trim).filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" / ")
+}
+
 /// For `shell.js`.
 pub fn find(query: &str) -> Vec<Value> {
     LIST.lock().unwrap().iter().filter(|item| matches(item, query)).map(describe).collect()
@@ -83,10 +113,16 @@ pub fn find(query: &str) -> Vec<Value> {
 
 // --- Brave ---
 
-/// Brave from Flathub or as a package.
-pub fn brave_profiles() -> impl Iterator<Item = PathBuf> {
+/// Browsers whose bookmarks we can take over, each from Flathub or as a package. Their files look alike.
+const SOURCES: [(&str, [&str; 2]); 3] = [
+    ("Brave", [".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser", ".config/BraveSoftware/Brave-Browser"]),
+    ("Chrome", [".var/app/com.google.Chrome/config/google-chrome", ".config/google-chrome"]),
+    ("Chromium", [".var/app/org.chromium.Chromium/config/chromium", ".config/chromium"]),
+];
+
+fn profiles(folders: [&'static str; 2]) -> impl Iterator<Item = PathBuf> {
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    [".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser", ".config/BraveSoftware/Brave-Browser"]
+    folders
         .into_iter()
         .filter_map(move |folder| fs::read_dir(home.join(folder)).ok())
         .flatten()
@@ -95,15 +131,34 @@ pub fn brave_profiles() -> impl Iterator<Item = PathBuf> {
         .filter(|path| path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n == "Default" || n.starts_with("Profile ")))
 }
 
-fn brave_files() -> Vec<PathBuf> {
-    brave_profiles().flat_map(|path| [path.join("Bookmarks"), path.join("AccountBookmarks")]).filter(|path| path.is_file()).collect()
+pub fn brave_profiles() -> impl Iterator<Item = PathBuf> {
+    profiles(SOURCES[0].1)
+}
+
+fn files(folders: [&'static str; 2]) -> Vec<PathBuf> {
+    profiles(folders).flat_map(|path| [path.join("Bookmarks"), path.join("AccountBookmarks")]).filter(|path| path.is_file()).collect()
+}
+
+/// The browsers on this computer that have bookmarks.
+pub fn sources() -> Vec<&'static str> {
+    SOURCES.iter().filter(|(_, folders)| !files(*folders).is_empty()).map(|(name, _)| *name).collect()
 }
 
 /// Adds the bookmarks that Brave has and we do not. Returns how many, or `None` if Brave has none.
 pub fn import_brave() -> Option<usize> {
+    import(&files(SOURCES[0].1))
+}
+
+/// The same from every browser there is, for the welcome on the first start.
+pub fn import_all() -> Option<usize> {
+    import(&SOURCES.iter().flat_map(|(_, folders)| files(*folders)).collect::<Vec<_>>())
+}
+
+fn import(files: &[PathBuf]) -> Option<usize> {
     let mut found = Vec::new();
-    for path in brave_files() {
-        let data: Value = serde_json::from_slice(&fs::read(path).ok()?).unwrap_or_default();
+    for path in files {
+        let Ok(data) = fs::read(path) else { continue };
+        let data: Value = serde_json::from_slice(&data).unwrap_or_default();
         for (name, root) in data["roots"].as_object().into_iter().flatten() {
             // The bar is where people keep what matters most, so it needs no folder of its own.
             let folder = match name.as_str() {
@@ -146,6 +201,12 @@ fn collect(node: &Value, folder: &str, found: &mut Vec<Bookmark>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tidies_folder_names() {
+        assert_eq!(tidy_folder(" Arbeit/ Projekte  /"), "Arbeit / Projekte");
+        assert_eq!(tidy_folder("  "), "");
+    }
 
     #[test]
     fn reads_nested_folders() {

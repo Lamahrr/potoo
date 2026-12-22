@@ -54,7 +54,7 @@ const bird = (() => {
     animal.querySelector('.body').append(part(TWIGS, 'twigs'));
     animal.prepend(part(SIGN, 'sign'));
     const pupil = animal.querySelector('.pupil');
-    let mood = 'awake', nap, quiet, hidden = true, total = 0, today = 0, length = 0, tabs = 0, worn = null, lively = true, still = 0;
+    let mood = 'awake', nap, quiet, hidden = true, total = 0, today = 0, length = 0, tabs = 0, worn = null, lively = true, still = 0, week = null;
     const pen = document.createElement('canvas').getContext('2d');
     const pick = list => list[Math.floor(Math.random() * list.length)];
     const day = () => { const hour = new Date().getHours(); return hour >= 8 && hour < 17; };
@@ -72,6 +72,12 @@ const bird = (() => {
         heavy: ['It creaks. Feel that?', 'Do you really need all of them?', 'This branch wasn’t built for that.'],
         help: ['I can’t take any more!', 'Close something. Please.', 'It’s about to snap!'],
         secret: ['You only see a branch. So do I.', 'Anything happen? I don’t remember a thing.'],
+        winter: ['Snow. I’m fluffing up.', 'Cold out here on the branch.', 'Snowflakes taste like nothing.'],
+        spring: ['Everything’s blooming. I’m a blooming branch now.', 'Spring! The moths are back.'],
+        summer: ['Fireflies! Sadly not for eating.', 'Warm nights. My favourite.'],
+        autumn: ['The leaves are falling. I’m staying put.', 'Autumn. Branches like me are in fashion.'],
+        eve: ['It’s about to go bang. I’m staying up, as always.', 'Last night of the year. I’m wide awake.', 'Fireworks! Better than moths. Almost.'],
+        newYear: ['Happy New Year! I didn’t miss a thing.', 'Happy New Year! Same branch, new year.'],
     } : {
         night: ['Endlich dunkel. Wo geht’s hin?', 'Beste Zeit des Tages.', 'Ich bin wach. Du auch, wie ich merke.', 'Die Nacht gehört uns.'],
         evening: ['Guten Abend. Ich komm gerade erst in Fahrt.', 'Feierabend. Für dich. Ich fang jetzt an.', 'Na, was schauen wir heute?'],
@@ -84,11 +90,35 @@ const bird = (() => {
         heavy: ['Es knarzt. Spürst du das?', 'Brauchst du die wirklich alle?', 'Der Ast ist nicht für so viel gebaut.'],
         help: ['Ich kann nicht mehr!', 'Mach was zu. Bitte.', 'Gleich bricht er!'],
         secret: ['Du siehst nur einen Ast. Ich auch.', 'War was? Ich merk mir nichts.'],
+        winter: ['Schnee. Ich plustere mich auf.', 'Kalt hier draußen auf dem Ast.', 'Schneeflocken schmecken nach nichts.'],
+        spring: ['Alles blüht. Ich bin jetzt ein blühender Ast.', 'Frühling! Die Motten sind zurück.'],
+        summer: ['Glühwürmchen! Leider nicht zum Essen.', 'Laue Nächte. Meine liebsten.'],
+        autumn: ['Die Blätter fallen. Ich bleib dran.', 'Herbst. Äste wie ich sind jetzt Mode.'],
+        eve: ['Gleich knallt’s. Ich bleib wach, wie immer.', 'Letzte Nacht des Jahres. Ich bin hellwach.', 'Feuerwerk! Besser als Motten. Fast.'],
+        newYear: ['Frohes neues Jahr! Ich hab nichts verpasst.', 'Frohes Neues! Gleicher Ast, neues Jahr.'],
     };
+    const ate = (n, site, last) => (last ? T(`Rückblick auf letzte Woche: ${n.toLocaleString(LOCALE)} Anzeigen gefressen.`, `Last week in review: ${n.toLocaleString(LOCALE)} ads eaten.`)
+        : T(`Diese Woche schon ${n.toLocaleString(LOCALE)} Anzeigen gefressen.`, `${n.toLocaleString(LOCALE)} ads eaten this week so far.`))
+        + (site ? ' ' + T(`Am leckersten: ${site}.`, `Tastiest: ${site}.`) : '');
+    function seasonal() {
+        const kind = season.which();
+        if (kind === 'newyear') return pick(new Date().getMonth() === 11 ? LINES.eve : LINES.newYear);
+        return Math.random() < .2 ? pick(LINES[kind]) : null;
+    }
     function greeting() {
         const hour = new Date().getHours();
         if (tabs >= 40) return `${tabs} ${T('Tabs', 'tabs')}. ${pick(LINES.help)}`;
         if (tabs >= 20) return `${tabs} ${T('Tabs', 'tabs')}. ${pick(LINES.heavy)}`;
+        // Once a week, the first time the start page shows.
+        if (lively && week?.last?.eaten) {
+            const { eaten: n, site } = week.last;
+            week.last = null;
+            send('toldWeek');
+            return ate(n, site, true);
+        }
+        const now = lively && seasonal();
+        if (now) return now;
+        if (lively && week?.eaten >= 50 && Math.random() < .2) return ate(week.eaten, week.site, false);
         if (today >= 20 && hour >= 17 && Math.random() < .5) return full();
         if (total >= 100 && Math.random() < .4) return pick(EN ? [`Ate ${eaten()} ads so far. I’m full.`, `Gobbled up so far: ${eaten()} ads.`] : [`${eaten()} Mal Werbung gefressen. Ich bin satt.`, `Bisher verputzt: ${eaten()} Anzeigen.`]);
         return pick(hour >= 22 || hour < 5 ? LINES.night : hour >= 17 ? LINES.evening : hour < 10 ? LINES.morning : LINES.day);
@@ -172,8 +202,9 @@ const bird = (() => {
 
     return {
         // The start page appears.
-        arrive(secret, { eaten = total, eatenToday = today, open = tabs, antics = lively } = {}) {
+        arrive(secret, { eaten = total, eatenToday = today, open = tabs, antics = lively, review = null } = {}) {
             total = eaten;
+            week = review;
             today = eatenToday;
             lively = antics;
             tabs = secret || !lively ? 0 : open;
@@ -197,6 +228,9 @@ const bird = (() => {
         // The bough and the place on it need sizes, which a hidden scene does not have.
         settle() { drawBough(tabs); sit(0); },
         // For the buttons in the settings
+        welcome() { set('awake'); clearTimeout(nap); say(T('Hallo! Ich bin Potoo. Ich fresse Werbung.', 'Hi! I’m Potoo. I eat ads.')); },
+        review(numbers) { set('awake'); say(ate(numbers.eaten, numbers.site, true), 8000); },
+        seasonSays(kind) { set('awake'); say(pick(LINES[kind]), 8000); },
         camouflage() { clearTimeout(nap); still = Date.now() + 2500; animal.classList.add('quick'); rest(); setTimeout(() => animal.classList.remove('quick'), 2500); },
         full() { set('awake'); say(full()); },
         get words() { return worn?.name; },
@@ -231,3 +265,60 @@ function moveSky() {
     sky.style.setProperty('--y', `${46 - Math.sin(part * Math.PI) * 36}%`);
     document.getElementById('palette').dataset.hour = hour < 5 || hour >= 21 ? 'night' : hour < 9 ? 'morning' : hour < 17 ? 'day' : 'evening';
 }
+
+// Snow, blossoms, fireflies or leaves in the sky, and fireworks on New Year's Eve.
+const season = (() => {
+    const layer = document.createElement('div');
+    layer.id = 'season';
+    document.getElementById('sky').append(layer);
+    const COUNT = { winter: 46, spring: 16, summer: 18, autumn: 18 };
+    const COLOURS = ['#ffd166', '#ff6f91', '#c4b0ff', '#7ee0ff', '#fff3c4', '#9bf6a0'];
+    let shown = null, timer = null;
+    const random = (low, high) => low + Math.random() * (high - low);
+    function burst() {
+        if (document.getElementById('palette').hidden) return;
+        const flash = document.createElement('div');
+        flash.className = 'burst';
+        flash.style.left = `${random(12, 88)}%`;
+        flash.style.top = `${random(8, 38)}%`;
+        flash.style.color = COLOURS[Math.floor(Math.random() * COLOURS.length)];
+        const sparks = 28, reach = random(70, 130);
+        for (let i = 0; i < sparks; i++) {
+            const spark = document.createElement('i');
+            spark.style.setProperty('--turn', `${i / sparks}turn`);
+            spark.style.setProperty('--reach', `${reach * random(.75, 1)}px`);
+            flash.append(spark);
+        }
+        layer.append(flash);
+        setTimeout(() => flash.remove(), 1800);
+    }
+    function show(kind) {
+        if (kind === shown) return;
+        shown = kind;
+        clearInterval(timer);
+        layer.replaceChildren();
+        layer.className = kind ?? '';
+        if (!kind) return;
+        if (kind === 'newyear') {
+            if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            burst();
+            timer = setInterval(() => { burst(); if (Math.random() < .4) setTimeout(burst, 300); }, 1100);
+            return;
+        }
+        for (let i = 0; i < COUNT[kind]; i++) {
+            const bit = document.createElement('i');
+            bit.style.left = `${random(0, 100)}%`;
+            bit.style.top = kind === 'summer' ? `${random(30, 85)}%` : '';
+            bit.style.setProperty('--size', random(.6, 1.4).toFixed(2));
+            bit.style.animationDuration = `${random(9, 18).toFixed(1)}s, ${random(2, 5).toFixed(1)}s`;
+            bit.style.animationDelay = `${-random(0, 18).toFixed(1)}s, ${-random(0, 5).toFixed(1)}s`;
+            layer.append(bit);
+        }
+    }
+    function which(now = new Date()) {
+        const month = now.getMonth(), date = now.getDate(), hour = now.getHours();
+        if ((month === 11 && date === 31 && hour >= 18) || (month === 0 && date === 1 && hour < 3)) return 'newyear';
+        return month === 11 || month < 2 ? 'winter' : month < 5 ? 'spring' : month < 8 ? 'summer' : 'autumn';
+    }
+    return { which, show, update: on => show(on ? which() : null) };
+})();

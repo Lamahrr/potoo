@@ -124,8 +124,8 @@ main.over :is(#sky, #today, #says, #perch, #eggs, #motto) { display: none; }
 #views [aria-selected="true"] { background: var(--line); color: var(--text); }
 #filter { flex: 1; min-width: 0; height: 38px; padding: 0 14px; font: inherit; color: inherit; background: var(--raised); border: 0; border-radius: 12px; outline: none; user-select: text; }
 #filter::placeholder { color: var(--muted); }
-#closeLibrary, .page .x { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: var(--muted); }
-#closeLibrary:hover, .page .x:hover { background: var(--line); color: var(--text); }
+#closeLibrary, .page .x, .page .edit, #pages h2 .edit { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: var(--muted); }
+#closeLibrary:hover, .page .x:hover, .page .edit:hover, #pages h2 .edit:hover { background: var(--line); color: var(--text); }
 #pages { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 #pages h2 { padding: 18px 12px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 #pages p { padding: 48px 12px; text-align: center; color: var(--muted); }
@@ -137,8 +137,15 @@ main.over :is(#sky, #today, #says, #perch, #eggs, #motto) { display: none; }
 .page span, .page small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page small { flex: 0 1 auto; max-width: 40%; margin-left: auto; color: var(--muted); font-size: 12px; }
 .page time { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.page .x { visibility: hidden; }
-.page:hover .x, .page:focus-within .x { visibility: visible; }
+.page .x, .page .edit { visibility: hidden; }
+#pages h2 { display: flex; align-items: center; gap: 4px; }
+#pages h2 .edit { width: 24px; height: 24px; visibility: hidden; }
+#pages h2:hover .edit, #pages h2 .edit:focus-visible { visibility: visible; }
+.page.editing { gap: 8px; height: auto; padding: 6px 8px; background: var(--raised); }
+.page.editing .field { flex: 1; min-width: 0; }
+.page.editing .field[name="folder"] { flex: .8; }
+.page.editing .mini { opacity: 1; }
+.page:hover :is(.x, .edit), .page:focus-within :is(.x, .edit) { visibility: visible; }
 #library footer { display: flex; align-items: center; gap: 8px; min-height: 40px; padding-top: 8px; font-size: 13px; color: var(--muted); }
 #library footer span { flex: 1; padding-left: 12px; }
 #library footer button { height: 30px; padding: 0 12px; border-radius: 9px; }
@@ -270,6 +277,18 @@ main.scene[data-hour="evening"] { --sky: light-dark(linear-gradient(#ddd3ff, #ff
 #eggs b { font-style: normal; font-size: 18px; font-weight: 800; color: #5236ad; }
 #eggs span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scene #secret { color: light-dark(#544a75, #b9aede); }
+#welcome { position: relative; z-index: 1; width: min(560px, 100%); margin-top: 26px; padding: 22px 24px 20px; border-radius: 20px; background: light-dark(rgb(255 255 255 / .9), rgb(28 22 48 / .88)); box-shadow: 0 0 0 1px light-dark(#e2d9f7, #3a2f5e), 0 24px 60px rgb(0 0 0 / .25); text-align: center; color: light-dark(#453a68, #d7cdf2); }
+#welcome h2 { font-size: 19px; font-weight: 800; color: light-dark(#2a2150, #f3edff); }
+#welcome p { margin-top: 6px; }
+#welcome .steps { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+#welcome .do { background: light-dark(#ece6fb, #3a2f5e); }
+#welcome .do:hover:enabled { background: light-dark(#ddd2f7, #4a3c78); }
+#welcomeNote { min-height: 1.4em; font-size: 13px; color: light-dark(#6d28d9, #c4b0ff); }
+#welcome .tip { font-size: 13px; opacity: .8; }
+#welcome .go { margin-top: 14px; height: 34px; padding: 0 22px; border-radius: 10px; background: var(--accent); color: light-dark(#fff, #16121f); font-weight: 700; }
+#welcome .go:hover { filter: brightness(1.1); }
+.typing #welcome, .secret #welcome, main.over #welcome { display: none; }
+#welcome:not([hidden]) ~ #motto { display: none; }
 #pages > .bird { width: 130px; height: 142px; margin: 48px auto 0; }
 #pages > .bird + p { padding-top: 16px; }
 .about { display: flex; align-items: center; gap: 20px; padding: 16px 20px 16px 12px; margin-bottom: 6px; border-radius: 16px; background: light-dark(linear-gradient(100deg, #e6dcff, #ffe6dc), linear-gradient(100deg, #251a45, #3a2450)); }
@@ -278,7 +297,26 @@ main.scene[data-hour="evening"] { --sky: light-dark(linear-gradient(#ddd3ff, #ff
 .about b { font-size: 17px; font-weight: 800; }
 @media (max-height: 620px) { #eggs, #motto { display: none; } }
 @media (max-width: 720px) { #perch { margin-left: 0; } .scene #box::before { left: 84px; } #eggs button:nth-child(n+5) { display: none; } }
-@media (prefers-reduced-motion: reduce) { .bird *, .moth { animation: none !important; } }
+/* The seasons in the sky, see bird.js */
+#season { position: absolute; inset: 0; pointer-events: none; }
+#season i { position: absolute; top: -4%; scale: var(--size); }
+#season.winter i { width: 5px; height: 5px; border-radius: 50%; background: light-dark(#fff, #f3edff); box-shadow: 0 0 4px rgb(255 255 255 / .5); opacity: .85; animation: fall linear infinite, sway ease-in-out infinite alternate; }
+#season.spring i { width: 9px; height: 7px; border-radius: 80% 0 80% 0; background: light-dark(#f7a8c4, #f5b8d0); opacity: .8; animation: fall linear infinite, spin ease-in-out infinite alternate; }
+#season.autumn i { width: 11px; height: 8px; border-radius: 90% 0 90% 0; background: light-dark(#e08a3c, #d9893f); opacity: .75; animation: fall linear infinite, spin ease-in-out infinite alternate; }
+#season.autumn i:nth-child(3n) { background: light-dark(#c2512b, #c0603a); }
+#season.summer i { width: 6px; height: 6px; border-radius: 50%; background: #fff7b8; box-shadow: 0 0 10px 5px rgb(255 236 120 / .6), 0 0 24px 10px rgb(255 220 90 / .2); animation: drift ease-in-out infinite alternate, glow ease-in-out infinite alternate; }
+@keyframes fall { to { top: 104%; } }
+@keyframes sway { to { translate: 34px 0; } }
+@keyframes spin { from { rotate: -30deg; translate: -20px 0; } to { rotate: 200deg; translate: 30px 0; } }
+@keyframes drift { 50% { translate: 40px -30px; } to { translate: -20px 25px; } }
+@keyframes glow { 0%, 40% { opacity: 0; } to { opacity: 1; } }
+.burst { position: absolute; width: 0; height: 0; }
+.burst::before { content: ""; position: absolute; width: 90px; height: 90px; margin: -45px; border-radius: 50%; background: radial-gradient(currentColor, #0000 70%); opacity: 0; animation: flash .6s ease-out; }
+.burst i { position: absolute; width: 14px; height: 3px; margin: -1.5px -7px; border-radius: 2px; background: linear-gradient(90deg, #0000, currentColor 70%, #fff); box-shadow: 0 0 8px currentColor; animation: spark 1.7s cubic-bezier(.15, .7, .3, 1) forwards; }
+@keyframes flash { 0% { opacity: .45; } to { opacity: 0; scale: 1.6; } }
+@keyframes spark { 0% { transform: rotate(var(--turn)) translateX(0); opacity: 1; } 70% { opacity: 1; } to { transform: rotate(var(--turn)) translateX(var(--reach)) translateY(24px); opacity: 0; } }
+.secret #season { display: none; }
+@media (prefers-reduced-motion: reduce) { .bird *, .moth, #season i { animation: none !important; } #season.winter i, #season.spring i, #season.autumn i { display: none; } }
 
 /* Typing: it walks along and pecks the letters in. Deleting makes it draw back its head. */
 #perch { translate: var(--walk, 0) 0; transition: translate .16s ease-out; }
