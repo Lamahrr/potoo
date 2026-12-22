@@ -202,7 +202,7 @@ const bird = (() => {
 
     return {
         // The start page appears.
-        arrive(secret, { eaten = total, eatenToday = today, open = tabs, antics = lively, review = null } = {}) {
+        arrive(secret, { eaten = total, eatenToday = today, open = tabs, antics = lively, review = null, born = null } = {}) {
             total = eaten;
             week = review;
             today = eatenToday;
@@ -224,6 +224,13 @@ const bird = (() => {
             say(secret ? pick(LINES.secret) : greeting());
             if (mood === 'awake') stir();
             if (mood === 'asleep' && lively) nap = setTimeout(rest, 20_000);
+            const years = born && new Date().toLocaleDateString('sv').slice(5) === born.slice(5) ? new Date().getFullYear() - Number(born.slice(0, 4)) : 0;
+            if (lively && !secret && years > 0) this.birthday(years);
+        },
+        birthday(years) {
+            set('awake');
+            clearTimeout(nap);
+            wear({ ...PARTY, says: [T(`Heute vor ${years} ${years === 1 ? 'Jahr' : 'Jahren'} bin ich geschlüpft! Seitdem ${eaten()} Anzeigen gefressen.`, `I hatched ${years} ${years === 1 ? 'year' : 'years'} ago today! ${eaten()} ads eaten since.`)] });
         },
         // The bough and the place on it need sizes, which a hidden scene does not have.
         settle() { drawBough(tabs); sit(0); },

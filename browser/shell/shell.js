@@ -174,10 +174,10 @@ const shell = globalThis.shell = {
     },
     exported(path, good) { $('note').textContent = good ? T(`Gespeichert als ${path}. Nicht verschlüsselt, also danach löschen.`, `Saved as ${path}. Not encrypted, so delete it afterwards.`) : T('Das hat nicht geklappt.', 'That did not work.'); },
     settings(data) { if (view === 'settings') renderSettings(data); },
-    start(total, eatenToday, pages, week, welcome) {
+    start(total, eatenToday, pages, week, welcome, born) {
         if (!$('palette').classList.contains('scene') || secret || demo || flight.running) return;
         weekSeen = { eaten: week.eaten, site: week.site, ...week.last };
-        bird.arrive(false, { eaten: total, eatenToday, open: state.tabs.length, antics: state.antics, review: welcome ? null : week });
+        bird.arrive(false, { eaten: total, eatenToday, open: state.tabs.length, antics: state.antics, review: welcome ? null : week, born });
         if (welcome) { greet(welcome); return; }
         $('eggs').replaceChildren(...pages.map(page => {
             const egg = make('button', '', { title: page.url }), shell = make('i', ''), letter = make('b', page.site[0].toUpperCase());
@@ -215,6 +215,13 @@ const shell = globalThis.shell = {
         $('note').textContent = words[what];
     },
     tabMenu: (id, y) => openTabMenu(id, y),
+    tabClosed(title) {
+        if (menu) return;
+        clearTimeout(undoing);
+        $('undo').querySelector('bdi').textContent = title;
+        undoing = setTimeout(endUndo, 6000);
+        renderHeader();
+    },
     pageMenu: zoom => openPageMenu(zoom),
     zoomShown: zoom => { $('zoomLevel').textContent = `${zoom} %`; },
     endPageMenu() {
@@ -243,15 +250,19 @@ const shell = globalThis.shell = {
 
 // --- Header: the address, the search on the page or a question of the page ---
 let finding = null;    // Number of the tab that is being searched
+let practising = false; // The download egg is shown as a trick
+let undoing = null;    // Timer while a closed tab can come back with one click
 let position = 0, firstStep, question = null;
 function renderHeader(next = state.tabs.find(tab => tab.id === state.active)?.question) {
     // It arrives again every two seconds, which must not close an open list of accounts.
     const same = JSON.stringify(next ?? null) === JSON.stringify(question);
     const before = question?.count ?? 0;
     question = next ?? null;
+    const undo = undoing !== null && !question && finding === null;
     $('ask').hidden = !question;
     $('find').hidden = !!question || finding === null;
-    $('place').hidden = !!question || finding !== null;
+    $('undo').hidden = !undo;
+    $('place').hidden = !!question || finding !== null || undo;
     if (!question || same) return;
     const [deny, allow, later] = $('ask').querySelectorAll('button'), { login, users, pick, count } = question;
     $('ask').querySelector('bdi').textContent = pick ? T('Klick an, was weg soll', 'Click what should go') : question.site;
@@ -460,6 +471,8 @@ function renderDownloads(list) {
     const total = active.reduce((sum, item) => sum + item.total, 0), known = active.every(item => item.total);
     const percent = known && total ? Math.floor(100 * active.reduce((sum, item) => sum + item.received, 0) / total) : null;
     running = active.length;
+    // The little bird at the top sits on the downloads until they hatch.
+    if (!menu && !demo && !practising) brood($('logo'), running > 0 && state.antics);
     const loads = $('loads');
     loads.hidden = !list.length;
     loads.classList.toggle('running', running > 0);
@@ -618,6 +631,11 @@ function typeOut(words, then) {
 const TRICKS = [
     [T('Werbung fangen', 'Catch ads'), () => hunt(corner, 37)],
     [T('Bin satt', 'Full up'), () => { stage(1); bird.full(); }],
+    [T('Download ausbrüten', 'Hatch a download'), () => {
+        practising = true;
+        brood($('logo'), true);
+        setTimeout(() => { practising = false; brood($('logo'), running > 0 && state.antics); }, 3000);
+    }],
     [T('Tab ausbrüten', 'Hatch a tab'), () => {
         const row = brooding = $('tabs').firstElementChild ?? $('new');
         brood(row, true);
@@ -634,6 +652,7 @@ const TRICKS = [
         dark.show(T('Zurück', 'Back'), endDemo);
     }],
     ...WORDS.map(entry => [entry.label, () => { stage(1); typeOut(entry.word); }]),
+    [T('Geburtstag', 'Birthday'), () => { stage(1); bird.birthday(1); }],
     [T('Wochenrückblick', 'Week in review'), () => { stage(1); bird.review(weekSeen?.eaten ? weekSeen : { eaten: 1240, site: 'youtube.com' }); }],
     ...[[T('Schnee', 'Snow'), 'winter'], [T('Blüten', 'Blossoms'), 'spring'], [T('Glühwürmchen', 'Fireflies'), 'summer'], [T('Herbstlaub', 'Autumn leaves'), 'autumn'], [T('Silvester', 'New Year’s Eve'), 'newyear']]
         .map(([name, kind]) => [name, () => { stage(1); season.show(kind); bird.seasonSays(kind === 'newyear' ? 'eve' : kind); }]),
@@ -978,6 +997,7 @@ function renderSettings({ values, engines, sites, hidden, update, blocked, lists
         choice('theme', T('Aussehen', 'Appearance'), T('Gilt auch für Websites, die beides können', 'Also for websites that offer both'), [['system', T('Wie das System', 'Like the system')], ['light', T('Hell', 'Light')], ['dark', T('Dunkel', 'Dark')]], values.theme),
         toggle('restore', T('Tabs wiederherstellen', 'Restore tabs'), T('Öffnet beim Start die Tabs vom letzten Mal. Sie laden erst, wenn du sie ansiehst', 'Opens the tabs from last time at the start. They load once you look at them'), values.restore),
         toggle('askFolder', T('Speicherort erfragen', 'Ask where to save'), T('Fragt bei jedem Download, wohin er soll', 'Asks with every download where it should go'), values.askFolder),
+        toggle('sleepTabs', T('Tabs schlafen legen', 'Let tabs sleep'), T('Tabs, die du 30 Minuten nicht angesehen hast, geben ihren Speicher frei. Ein Klick weckt sie', 'Tabs you have not looked at for 30 minutes give their memory back. A click wakes them'), values.sleepTabs),
         toggle('autoMini', T('Videos laufen klein weiter', 'Videos keep playing small'), T('Wechselst du den Tab, während ein Video mit Ton läuft, wandert es ins Mini-Fenster', 'Switch tabs while a video plays with sound, and it moves into the mini window'), values.autoMini),
         standard,
         make('h2', T('Der Vogel', 'The bird')),
@@ -1038,6 +1058,14 @@ on('back', 'back'); on('forward', 'forward'); on('reload', 'reload');
 on('minimize', 'minimize'); on('maximize', 'maximize'); on('close', 'close');
 on('shield', 'shield');
 on('new', 'newTab');
+
+// --- Undo closing a tab ---
+function endUndo() {
+    clearTimeout(undoing);
+    undoing = null;
+    renderHeader();
+}
+$('undoClose').addEventListener('click', () => { endUndo(); send('page', { command: 'reopen', index: 0 }); });
 
 // --- The menu behind "⋯" ---
 // For everyone who would rather click than learn shortcuts. Like the menu of a tab, it lives in the

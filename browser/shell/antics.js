@@ -22,6 +22,11 @@ const WORDS = [
     { name: 'Katze', label: T('Katze', 'Cat'), word: T('katze', 'cat'), match: /katze|\bcats?\b/i, says: T(['KATZE?! WO?!', 'Das ist nicht witzig.'], ['CAT?! WHERE?!', 'That’s not funny.']), scared: true },
 ];
 
+// On the day it first hatched, a year or more ago
+const PARTY = { name: 'Partyhut',
+    behind: '<g class="confetti"><rect x="-10" y="-120" width="10" height="16" rx="2" fill="#ffd166" transform="rotate(20 -5 -112)"/><rect x="60" y="-160" width="10" height="16" rx="2" fill="#ff6f91" transform="rotate(-30 65 -152)"/><rect x="230" y="-130" width="10" height="16" rx="2" fill="#7ee0ff" transform="rotate(40 235 -122)"/><rect x="270" y="-60" width="10" height="16" rx="2" fill="#9bf6a0" transform="rotate(-15 275 -52)"/><rect x="-40" y="-40" width="10" height="16" rx="2" fill="#c4b0ff" transform="rotate(60 -35 -32)"/><rect x="200" y="-190" width="10" height="16" rx="2" fill="#ffd166" transform="rotate(-50 205 -182)"/></g>',
+    front: '<g class="party"><path d="M104 46L132-48L182 34Z" fill="#ffd166"/><path d="M116 10L166 10M125-20L148-20" stroke="#ff6f91" stroke-width="9"/><path d="M102 46Q142 30 184 34" stroke="#a78bfa" stroke-width="8" fill="none" stroke-linecap="round"/><circle cx="132" cy="-50" r="11" fill="#ff6f91"/></g>' };
+
 // --- The flying bird ---
 const FLYER = `<svg class="flyer" viewBox="-20 -60 360 290" aria-hidden="true">
     <g class="far"><path d="M130 100C136 56 128 20 108-26C160-6 196 46 196 96Z" fill="#4a2f9e"/></g>

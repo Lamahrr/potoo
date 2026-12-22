@@ -45,8 +45,10 @@ struct Tab {
     muted: bool,
     /// Keeps nothing: no history, and its cookies are gone with the last private tab.
     private: bool,
-    /// From the last run and not looked at yet, so its page is not loaded.
+    /// From the last run and not looked at yet, or put to sleep: its page is not loaded.
     asleep: bool,
+    /// When it was last shown.
+    seen: Instant,
     crashed: Option<Instant>,
     /// Could not load without the internet. The bird keeps the user company instead.
     offline: bool,
@@ -237,6 +239,7 @@ wrap_window_delegate! {
             if settings::on("restore") {
                 restore_tabs(self.url.is_none());
             }
+            post_delayed_task(ThreadId::UI, Some(&mut Doze::new()), DOZE_CHECK);
             if let Some(url) = &*self.url {
                 new_tab(url);
             }
@@ -577,6 +580,7 @@ fn fresh_tab(id: i32, view: BrowserView, url: &str) -> Tab {
         muted: false,
         private: false,
         asleep: false,
+        seen: Instant::now(),
         crashed: None,
         offline: false,
     }
@@ -769,6 +773,11 @@ fn select(id: i32) {
         pages::close_mini(&browser);
     }
     let view = with(|shell| {
+        let now = Instant::now();
+        // The one shown until now was seen until now.
+        for tab in shell.tabs.iter_mut().filter(|tab| tab.id == id || Some(tab.id) == shell.active) {
+            tab.seen = now;
+        }
         let tab = shell.tabs.iter_mut().find(|tab| tab.id == id)?;
         let wakes = std::mem::take(&mut tab.asleep);
         tab.loading |= wakes;
@@ -791,8 +800,10 @@ fn close_tab(id: i32) {
     let closed = with(|shell| {
         let index = shell.tabs.iter().position(|tab| tab.id == id)?;
         let tab = shell.tabs.remove(index);
+        let mut gone = None;
         if !tab.private {
             if tab.url.starts_with("http") {
+                gone = Some(if tab.title.is_empty() { state::site_of(&tab.url).unwrap_or_default() } else { tab.title.clone() });
                 shell.closed.push((tab.url.clone(), tab.title.clone()));
                 // Enough to find one again, not a second history.
                 if shell.closed.len() > 25 {
@@ -809,9 +820,13 @@ fn close_tab(id: i32) {
         if was_active {
             shell.active = neighbour;
         }
-        Some((shell.stage.clone(), tab, was_active.then_some(neighbour)))
+        Some((shell.stage.clone(), tab, was_active.then_some(neighbour), gone))
     });
-    let Some(Some((root, tab, next))) = closed else { return };
+    let Some(Some((root, tab, next, gone))) = closed else { return };
+    if let Some(title) = gone {
+        // For a moment, it can come back with one click.
+        run(&format!("shell.tabClosed({})", json!(title)));
+    }
     let browser = tab.browser.as_ref().filter(|browser| downloads::active(Some(browser.identifier())) > 0);
     if let Some(browser) = browser {
         // Its downloads need the page; keep it, hidden and empty, until they end.
@@ -1141,7 +1156,8 @@ fn act(message: &Value) -> Option<()> {
             let week = state::week(message["week"].as_str().unwrap_or_default());
             // Only once, and only in a profile of its own: not for the old interface's.
             let welcome = (!state::data_dir().join(WELCOMED).exists()).then(|| json!({ "sources": bookmarks::sources() }));
-            run(&format!("shell.start({}, {today}, {pages}, {week}, {})", state::total_blocked(), json!(welcome)));
+            let born = state::born(message["day"].as_str()?);
+            run(&format!("shell.start({}, {today}, {pages}, {week}, {}, {})", state::total_blocked(), json!(welcome), json!(born)));
         }
         "welcomed" => {
             if let Err(error) = std::fs::write(state::data_dir().join(WELCOMED), "") {
@@ -1151,6 +1167,8 @@ fn act(message: &Value) -> Option<()> {
         "importAll" => run(&format!("shell.welcomeImported({})", json!(bookmarks::import_all()))),
         "checkDefault" => in_background(|| format!("shell.isDefault({})", is_default())),
         "toldWeek" => state::told_week(),
+        // For the tests: without waiting half an hour
+        "sleepTab" => put_to_sleep(id)?,
         // Counting starts with the first look at a new day.
         "day" => {
             state::blocked_today(message["day"].as_str()?);
@@ -1786,6 +1804,77 @@ fn is_shell(browser: Option<&Browser>) -> bool {
     let views = with(|shell| [shell.view.clone(), shell.menu.clone()]);
     let mut own = views.into_iter().flatten().filter_map(|view| view.browser());
     browser.is_some_and(|browser| own.any(|own| own.identifier() == browser.identifier()))
+}
+
+// --- Sleeping tabs ---
+
+/// Tabs not looked at for this long give their memory back. They load again when they are chosen.
+const DOZE_AFTER: Duration = Duration::from_secs(30 * 60);
+/// Milliseconds between two looks.
+const DOZE_CHECK: i64 = 60_000;
+
+fn doze() {
+    if !settings::on("sleepTabs") {
+        return;
+    }
+    let tired: Vec<i32> = with(|shell| {
+        let tired = shell.tabs.iter().filter(|tab| {
+            Some(tab.id) != shell.active
+                && !tab.asleep
+                && !tab.private
+                && !tab.loading
+                && tab.live.is_empty()
+                && tab.url.starts_with("http")
+                && tab.seen.elapsed() > DOZE_AFTER
+        });
+        tired.map(|tab| tab.id).collect()
+    })
+    .unwrap_or_default();
+    for id in tired {
+        put_to_sleep(id);
+    }
+}
+
+/// Closes the page of a tab but keeps the tab, as if it came from the last run.
+fn put_to_sleep(id: i32) -> Option<()> {
+    let (old, url, browser, stage) = with(|shell| {
+        let tab = shell.tabs.iter().find(|tab| tab.id == id)?;
+        Some((tab.view.clone(), tab.url.clone(), tab.browser.clone()?, shell.stage.clone()))
+    })??;
+    let number = browser.identifier();
+    // Something still going on in it: a download, a video, a question to the user, a sign-in.
+    let busy = downloads::active(Some(number)) > 0
+        || !pages::describe_video(number).is_empty()
+        || permissions::describe(number).is_some()
+        || logins::describe(number).is_some();
+    if busy {
+        return None;
+    }
+    let view = create_view(id, &url, false)?;
+    with(|shell| {
+        if let Some(tab) = shell.tabs.iter_mut().find(|tab| tab.id == id) {
+            tab.view = view;
+            tab.browser = None;
+            tab.asleep = true;
+            tab.back = false;
+            tab.forward = false;
+        }
+    });
+    // Dropping the last reference to the view closes the page.
+    stage.remove_child_view(Some(&mut View::from(&old)));
+    render();
+    Some(())
+}
+
+wrap_task! {
+    struct Doze;
+
+    impl Task {
+        fn execute(&self) {
+            doze();
+            post_delayed_task(ThreadId::UI, Some(&mut Doze::new()), DOZE_CHECK);
+        }
+    }
 }
 
 wrap_task! {

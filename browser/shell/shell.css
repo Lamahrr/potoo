@@ -35,6 +35,11 @@ header button { app-region: no-drag; }
 #place.live::before { margin-right: 8px; }
 #find, #ask { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 3px 0 14px; border-radius: 11px; background: var(--raised); box-shadow: 0 0 0 1px var(--line); app-region: no-drag; }
 #find { width: 380px; max-width: 100%; }
+#undo { display: flex; align-items: center; gap: 10px; height: 32px; max-width: 100%; padding: 0 3px 0 14px; border-radius: 11px; background: var(--raised); box-shadow: 0 0 0 1px var(--line); app-region: no-drag; animation: appear .18s ease-out; }
+#undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+#undo bdi { color: var(--text); }
+#undoClose { flex: none; height: 26px; padding: 0 12px; border-radius: 8px; background: var(--accent); color: light-dark(#fff, #16121f); font-size: 13px; font-weight: 600; }
+#undoClose:hover { filter: brightness(1.1); }
 #needle { flex: 1; min-width: 0; padding: 0; font: inherit; color: inherit; background: none; border: 0; outline: none; user-select: text; }
 #needle::placeholder, #matches { color: var(--muted); }
 #matches { flex: none; margin: 0 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -201,6 +206,8 @@ main.over :is(#sky, #today, #says, #perch, #eggs, #motto) { display: none; }
 #tabs .last { margin-bottom: 9px; }
 #tabs .last::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -5px; border-bottom: 1px solid var(--line); }
 #tabs .asleep i { opacity: .45; }
+/* A sleeping tab snores a little */
+#tabs .asleep i::before { content: "z"; position: absolute; left: 27px; top: 3px; font: italic 700 9px/1 Inter, "Noto Sans", sans-serif; color: var(--accent); opacity: .9; }
 #tabs .muted i::after { content: "×"; position: absolute; left: 25px; bottom: 6px; width: 13px; height: 13px; display: grid; place-items: center; border-radius: 50%; background: var(--text); color: var(--bg); font: 700 11px/1 sans-serif; }
 #tabs .private i { border-radius: 8px; box-shadow: 0 0 0 1.5px var(--accent); }
 #tabs.dragging .x { visibility: hidden; }
@@ -401,6 +408,7 @@ main.scene[data-hour="evening"] { --sky: light-dark(linear-gradient(#ddd3ff, #ff
 .row:has(.egg:not(.hatched)) :is(i > img, i > b, i > svg) { opacity: 0; }
 .row:has(.hatched) i { animation: hatch .5s cubic-bezier(.3, 1.8, .5, 1); }
 .egg.hatched { animation: none; }
+#logo .egg { left: 31px; top: 23px; width: 12px; height: 15px; }
 .egg.hatched u { animation: lidOff .5s ease-out forwards; }
 .egg.hatched u:last-child { animation-name: cupOff; }
 @keyframes wobble { 0%, 46%, 100% { transform: none; } 10%, 28% { transform: rotate(-15deg); } 19%, 37% { transform: rotate(15deg); } }

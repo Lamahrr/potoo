@@ -28,6 +28,7 @@ if (EN) {
         'Willkommen bei Potoo': 'Welcome to Potoo', 'Der Werbeblocker läuft schon. Wenn du magst, noch schnell:': 'The ad blocker is already on. If you like, two quick things:',
         'Als Standardbrowser festlegen': 'Make Potoo the default browser', 'Los geht’s': 'Let’s go', 'Alles Weitere steckt hinter': 'Everything else is behind',
         'oben. Die Einstellungen sind unten in der Leiste.': 'at the top. The settings are at the bottom of the sidebar.',
+        'geschlossen': 'closed', 'Wiederherstellen': 'Restore',
         'Mehr': 'More', 'Privater Tab': 'Private tab',
         'Zuletzt geschlossen': 'Recently closed', 'Störendes ausblenden': 'Hide distractions',
         'Drucken': 'Print', 'Vollbild': 'Full screen', 'Verkleinern': 'Zoom out', 'Vergrößern': 'Zoom in',

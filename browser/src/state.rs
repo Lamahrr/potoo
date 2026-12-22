@@ -165,6 +165,54 @@ pub fn count_blocked(top: &str) {
     }
 }
 
+// --- Its birthday ---
+
+/// The day Potoo first ran with this profile, "2026-12-19". Profiles from before it was noted
+/// count from when their folder was made; a new one from `today`, as the interface names it.
+pub fn born(today: &str) -> String {
+    let path = data_dir().join("born");
+    if let Ok(day) = fs::read_to_string(&path)
+        && day.trim().len() == 10
+    {
+        return day.trim().to_owned();
+    }
+    let made = fs::metadata(data_dir().join("profile")).and_then(|folder| folder.created()).ok();
+    let day = made.map(civil_day).filter(|day| day.as_str() < today).unwrap_or_else(|| today.to_owned());
+    if let Err(error) = fs::write(&path, &day) {
+        eprintln!("potoo: cannot note the birthday: {error}");
+    }
+    day
+}
+
+/// The date of a moment, in UTC, as "2026-12-19".
+fn civil_day(time: std::time::SystemTime) -> String {
+    let days = time.duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs() / 86_400) as i64;
+    // Howard Hinnant's days_to_civil
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + (month <= 2) as i64;
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+#[cfg(test)]
+mod birthday_tests {
+    use super::civil_day;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn dates() {
+        assert_eq!(civil_day(UNIX_EPOCH), "1970-01-01");
+        assert_eq!(civil_day(UNIX_EPOCH + Duration::from_secs(1_766_361_600)), "2025-12-22");
+        assert_eq!(civil_day(UNIX_EPOCH + Duration::from_secs(951_782_400)), "2000-02-29");
+    }
+}
+
 // --- The week in review ---
 
 /// What the bird ate this week, and the summary of the last one until it has told it.

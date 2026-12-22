@@ -28,6 +28,8 @@ fn defaults() -> Value {
         "askFolder": false,
         // A video goes on in the mini window when the user looks at another tab
         "autoMini": false,
+        // Tabs not looked at for 30 minutes give their memory back
+        "sleepTabs": true,
         "thirdParty": false,
     })
 }

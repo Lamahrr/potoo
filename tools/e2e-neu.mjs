@@ -471,6 +471,23 @@ await test('tab menu: pin, mute, duplicate; recently closed', async () => {
     for (const other of (await state()).tabs.filter(tab => tab.id !== id)) await act({ action: 'closeTab', id: other.id });
     await tabs(['Eins']);
 });
+await test('a tab falls asleep and wakes up; closing can be undone', async () => {
+    const before = (await state()).tabs.length;
+    await act({ action: 'go', url: `${site}/links`, newTab: true }); await sleep(1500);
+    const tab = (await state()).tabs.at(-1);
+    await act({ action: 'select', id: (await state()).tabs[0].id }); await sleep(300);
+    await act({ action: 'sleepTab', id: tab.id }); await sleep(500);
+    equal((await state()).tabs.find(t => t.id === tab.id).asleep, true);
+    await act({ action: 'select', id: tab.id }); await sleep(1500);
+    equal((await state()).tabs.find(t => t.id === tab.id).asleep, false);
+    equal(await inPage('/links', 'location.pathname'), '/links');
+    await act({ action: 'closeTab', id: tab.id }); await sleep(400);
+    equal(await shell(`!$('undo').hidden`), true);
+    await shell(`$('undoClose').click()`); await sleep(1500);
+    equal((await state()).tabs.length, before + 1);
+    equal(await shell(`$('undo').hidden`), true);
+    await act({ action: 'closeTab', id: (await state()).tabs.at(-1).id }); await sleep(300);
+});
 await test('drag a tab to another place', async () => {
     for (const name of ['zwei', 'links']) { await act({ action: 'go', url: `${site}/${name}`, newTab: true }); await sleep(500); }
     await tabs(['Eins', 'Zwei', 'Links']);
@@ -493,7 +510,7 @@ await test('settings: search engine, theme, switches', async () => {
     const flip = name => shell(`document.querySelector('.switch[aria-label="${name}"]').click()`);
     await flip('Speicherort erfragen'); await sleep(300); await flip('Speicherort erfragen'); await sleep(300);
     await flip('Cookies von Drittanbietern'); await sleep(300);
-    equal(await settings(), { antics: true, askFolder: false, autoMini: false, restore: true, search: 'duckduckgo', theme: 'system', thirdParty: true });
+    equal(await settings(), { antics: true, askFolder: false, autoMini: false, restore: true, search: 'duckduckgo', sleepTabs: true, theme: 'system', thirdParty: true });
     const dark = () => shell(`matchMedia('(prefers-color-scheme: dark)').matches`);
     await choose('Aussehen', 'light'); await until('light', async () => !(await dark())); await sleep(500); picture('27-hell');
     equal(await inPage('/links', `matchMedia('(prefers-color-scheme: dark)').matches`), false);
@@ -614,11 +631,11 @@ await test('left alone it becomes a branch, the mouse catches it', async () => {
     mouse('mousemove', 500, 600); mouse('mousemove', 540, 620); await sleep(200); equal(await shell('bird.mood'), 'awake'); key('Escape'); await sleep(300);
 });
 await test('every button in the settings, and back again', async () => {
-    key('ctrl+comma'); await has('.tricks button'); const names = JSON.parse(await shell(`JSON.stringify(TRICKS.map(t => t[0]))`)); equal(names.length, 22);
+    key('ctrl+comma'); await has('.tricks button'); const names = JSON.parse(await shell(`JSON.stringify(TRICKS.map(t => t[0]))`)); equal(names.length, 24);
     const tabsBefore = (await state()).tabs.length;
     for (const name of names) {
         await trick(name); await sleep(450);
-        if (['Werbung fangen', 'Tab ausbrüten'].includes(name)) continue;
+        if (['Werbung fangen', 'Tab ausbrüten', 'Download ausbrüten'].includes(name)) continue;
         if (!(await shell('demo'))) throw new Error(name + ' did not start');
         if (name === 'Abflug') { await until('flown', async () => !(await shell('demo')), 5000); } else { key('Escape'); await sleep(250); }
         if (await shell(`view + demo + dark.shown + $('palette').hidden`) !== 'settingsfalsefalsetrue') throw new Error(name + ' did not return');
