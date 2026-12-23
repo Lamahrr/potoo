@@ -5,6 +5,7 @@ mod bookmarks;
 mod control;
 mod downloads;
 mod extensions;
+mod hidden;
 mod history;
 mod logins;
 mod network;

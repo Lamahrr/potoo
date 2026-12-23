@@ -4,7 +4,7 @@
 //! Everything here runs on the UI thread. CEF may call back into this module while it handles a
 //! call, so `SHELL` must never be locked during calls that change views.
 
-use crate::{app, bookmarks, downloads, extensions, history, logins, network, pages, permissions, printing, settings, state, updates, vault};
+use crate::{app, bookmarks, downloads, extensions, hidden, history, logins, network, pages, permissions, printing, settings, state, updates, vault};
 use cef::*;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -246,6 +246,7 @@ wrap_window_delegate! {
             layout();
             window.center_window(Some(&Size { width: 1280, height: 820 }));
             window.show();
+            hidden::ensure();
             // Only counts once the window is there.
             if let Some(mut icon) = image_create() {
                 icon.add_png(1.0, Some(include_bytes!("../../ui/icon128.png")));
@@ -261,6 +262,7 @@ wrap_window_delegate! {
         }
 
         fn on_window_destroyed(&self, _window: Option<&mut Window>) {
+            hidden::close();
             let shell = SHELL.lock().unwrap().take();
             if let Some(shell) = shell {
                 history::save(&open_tabs(&shell));
@@ -1877,6 +1879,8 @@ wrap_task! {
     impl Task {
         fn execute(&self) {
             doze();
+            // An extension may have come since the start.
+            hidden::ensure();
             post_delayed_task(ThreadId::UI, Some(&mut Doze::new()), DOZE_CHECK);
         }
     }
@@ -2250,7 +2254,11 @@ wrap_life_span_handler! {
                 *popups = popups.saturating_sub(1);
                 asked
             };
-            if asked || loaded.starts_with("https://") || loaded.starts_with("http://") {
+            // A tab an extension opened into the hidden window: it becomes a Potoo tab.
+            let in_hidden = hidden::handle().is_some_and(|handle| {
+                browser.host().is_some_and(|host| host.window_handle() as u64 == handle)
+            });
+            if !in_hidden && (asked || loaded.starts_with("https://") || loaded.starts_with("http://")) {
                 SIGN_IN.lock().unwrap().push(browser.identifier());
                 return;
             }
