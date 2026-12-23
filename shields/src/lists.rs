@@ -57,6 +57,14 @@ static BRAVE: &[List] = &brave![
     "brave-lists/brave-elc-resources",
     "brave-lists/brave-cookie-notice-blocker-exceptions",
 ];
+/// Potoo's own corrections, for breakage the lists cause. Raise `FIXES_VERSION` with every change,
+/// so that engines compiled before are compiled again.
+pub const FIXES: &str = "\
+! Google's cookie question waits for this request before it saves the choice (brave-firstparty blocks it)
+@@||play.google.com/log?$domain=consent.google.com|consent.youtube.com
+";
+pub const FIXES_VERSION: &str = "1";
+
 static OTHER: &[List] = &other![
     "easylist" => "https://easylist.to/easylist/easylist.txt",
     "easyprivacy" => "https://easylist.to/easylist/easyprivacy.txt",

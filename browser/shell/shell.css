@@ -139,6 +139,8 @@ main.over :is(#sky, #today, #says, #perch, #eggs, #motto) { display: none; }
 .page:hover { background: var(--raised); }
 .page .open { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 12px; border-radius: 12px; text-align: left; }
 .page b { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; background: var(--line); font-size: 11px; font-weight: 600; }
+.page b:has(img) { background: none; }
+.page b img { width: 20px; height: 20px; object-fit: contain; }
 .page span, .page small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page small { flex: 0 1 auto; max-width: 40%; margin-left: auto; color: var(--muted); font-size: 12px; }
 .page time { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }

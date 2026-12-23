@@ -370,6 +370,10 @@ function openTabMenu(id, y) {
     entry('mute').textContent = tab.muted ? T('Ton an', 'Unmute') : T('Ton aus', 'Mute');
     entry('mute').disabled = tab.asleep;
     $('tabMenu').hidden = false;
+    // A right click does not give it the keyboard by itself; Esc and the arrows need it.
+    send('menuKeyboard');
+    clicked = true;   // so that closing gives the keyboard back to the page
+    $('tabMenu').focus({ preventScroll: true });
     $('tabMenu').style.top = `${Math.max(4, Math.min(y, innerHeight - $('tabMenu').offsetHeight - 8))}px`;
 }
 function closeTabMenu() {
@@ -383,6 +387,15 @@ $('tabMenu').addEventListener('click', event => {
     if (command === 'close') send('closeTab', { id }); else send('tab', { id, command });
 });
 document.addEventListener('mousedown', event => { if (menuFor !== null && !event.target.closest('#tabMenu')) closeTabMenu(); });
+document.addEventListener('keydown', event => {
+    if (menuFor === null) return;
+    const all = [...$('tabMenu').querySelectorAll('button:enabled')], at = all.indexOf(document.activeElement);
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeTabMenu(); }
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        all[(at + (event.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]?.focus();
+    }
+}, true);
 
 let brooding = null;   // The row that shows the egg for the settings
 function renderTabs() {
@@ -478,7 +491,10 @@ function renderDownloads(list) {
     loads.classList.toggle('running', running > 0);
     loads.classList.toggle('unknown', running > 0 && percent === null);
     if (percent === null) loads.style.removeProperty('--part'); else loads.style.setProperty('--part', percent);
-    loads.lastElementChild.textContent = !running ? 'Downloads' : percent === null ? T('Lädt …', 'Loading …') : T(`Lädt … ${percent} %`, `Loading … ${percent}%`);
+    const paused = running > 0 && active.every(item => item.state === 'paused');
+    loads.lastElementChild.textContent = !running ? 'Downloads'
+        : paused ? (percent === null ? T('Angehalten', 'Paused') : T(`Angehalten · ${percent} %`, `Paused · ${percent}%`))
+        : percent === null ? T('Lädt …', 'Loading …') : T(`Lädt … ${percent} %`, `Loading … ${percent}%`);
     if (!running && !$('leave').hidden) stay();
 }
 function stay() {
@@ -790,6 +806,7 @@ function makePage(item) {
     const go = (newTab, url = item.page ?? item.url) => leaveFor(url, newTab);
     if (view === 'extensions') {
         row.querySelector('b').textContent = [...item.title][0]?.toUpperCase() ?? '';
+        if (item.icon) row.querySelector('b').replaceChildren(make('img', '', { src: item.icon, alt: '' }));
         row.querySelector('small').textContent = `Version ${item.version}`;
         row.firstElementChild.title = item.page ? T('In einem Tab öffnen', 'Open in a tab') : T('Im Store zeigen', 'Show in the store');
         row.firstElementChild.addEventListener('click', () => go(true));

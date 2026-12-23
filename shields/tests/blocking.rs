@@ -78,3 +78,12 @@ fn aliases_respect_exceptions_for_the_bare_host() {
     // A rule for a path still counts if nothing speaks against it.
     assert_eq!(check("||tracker.test/i.js", "a.tracker.test"), Verdict::Block);
 }
+
+#[test]
+fn google_cookie_question_can_save_the_choice() {
+    let s = Shields::from_lists([("||play.google.com/log", false), (potoo_shields::lists::FIXES, true)]);
+    let log = "https://play.google.com/log?format=json&hasfast=true&authuser=0";
+    assert_eq!(s.check(log, "https://consent.google.com/c/o?continue=x", "xmlhttprequest", "post"), Verdict::Allow);
+    // Elsewhere it stays blocked.
+    assert_eq!(s.check(log, "https://www.google.com/search?q=x", "xmlhttprequest", "post"), Verdict::Block);
+}

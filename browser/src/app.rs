@@ -91,6 +91,12 @@ wrap_browser_process_handler! {
                 eprintln!("potoo: the toolbar button will not work: {error}");
             }
             apply_first_run_defaults();
+            // The defaults above set a neutral colour scheme; the user's own choice comes last.
+            if state::new_look()
+                && let Some(context) = request_context_get_global_context()
+            {
+                settings::apply(&context);
+            }
             if state::store().is_stale() {
                 std::thread::spawn(state::update_engine);
             }

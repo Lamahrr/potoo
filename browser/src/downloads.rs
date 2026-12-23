@@ -27,6 +27,8 @@ struct Download {
     speed: i64,
     state: State,
     control: Option<DownloadItemCallback>,
+    /// An extension from the web store: Chromium installs and removes the file itself.
+    extension: bool,
 }
 
 impl Download {
@@ -47,6 +49,7 @@ pub fn active(browser: Option<i32>) -> usize {
 pub fn describe() -> Value {
     let list = LIST.lock().unwrap();
     list.iter()
+        .filter(|item| !item.extension)
         .map(|item| {
             json!({
                 "id": item.id,
@@ -175,6 +178,7 @@ wrap_download_handler! {
                     speed: 0,
                     state: State::Running,
                     control: None,
+                    extension: is_extension(&CefString::from(&item.url()).to_string(), &name),
                 });
                 path
             };
@@ -214,7 +218,7 @@ wrap_download_handler! {
                 }
                 entry.control = callback.cloned().filter(|_| entry.active());
                 let ended = canceled || !entry.active();
-                if canceled {
+                if canceled || (ended && entry.extension) {
                     list.retain(|entry| entry.id != id);
                 }
                 ended
@@ -227,9 +231,22 @@ wrap_download_handler! {
     }
 }
 
+/// The file the web store sends when the user adds an extension.
+fn is_extension(url: &str, name: &str) -> bool {
+    let host = url.split("://").nth(1).and_then(|rest| rest.split(['/', '?']).next()).unwrap_or_default();
+    name.to_ascii_lowercase().ends_with(".crx") && (host.ends_with(".googleusercontent.com") || host.ends_with(".google.com"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn web_store_files() {
+        assert!(is_extension("https://clients2.googleusercontent.com/crx/blobs/abc/EIMADPBC_4_9_135_0.crx", "EIMADPBC_4_9_135_0.crx"));
+        assert!(!is_extension("https://example.com/tool.crx", "tool.crx"));
+        assert!(!is_extension("https://clients2.googleusercontent.com/file.zip", "file.zip"));
+    }
 
     #[test]
     fn numbers_taken_names() {

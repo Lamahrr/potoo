@@ -503,6 +503,15 @@ await test('keys still work after a click into the sidebar', async () => {
     mouse('mousemove', 28, 160); await sleep(600); mouse('mousemove', 120, 205, 'click', 1); await sleep(200); mouse('mousemove', 700, 600); await sleep(700);
     type('abc'); await sleep(300); equal(await shell(`$('query').value`), 'abc'); key('Escape'); await sleep(300);
 });
+await test('tab menu: Esc closes it, then the keys reach the page again', async () => {
+    mouse('mousemove', 28, 160, 'click', 3); await sleep(700);
+    equal(await menu(`!$('tabMenu').hidden`), true);
+    key('Escape'); await sleep(300);
+    equal(await menu(`$('tabMenu').hidden`), true);
+    mouse('mousemove', 700, 600); await sleep(700);
+    key('ctrl+f'); await sleep(400); equal(await shell(`!$('find').hidden`), true);
+    key('Escape'); await sleep(300);
+});
 await test('settings: search engine, theme, switches', async () => {
     key('ctrl+comma'); await until('page', () => shell(`!!document.querySelector('.setting')`)); await sleep(900); picture('26-einstellungen');
     const choose = (name, value) => shell(`(e => { e.value = '${value}'; e.dispatchEvent(new Event('change')); })(document.querySelector('select[aria-label=${name}]'))`);

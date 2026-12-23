@@ -45,8 +45,61 @@ fn describe(folder: &Path) -> Option<(String, Value)> {
     .into_iter()
     .find_map(|page| page.as_str().filter(|page| !page.is_empty()))
     .map(|page| format!("chrome-extension://{id}/{}", page.trim_start_matches('/')));
-    let item = json!({ "title": name, "page": page, "url": format!("{STORE}{id}"), "version": manifest["version"] });
+    let item = json!({ "title": name, "page": page, "url": format!("{STORE}{id}"), "version": manifest["version"], "icon": icon(&newest, &manifest) });
     Some((name, item))
+}
+
+/// The picture of the extension that suits a list row best, as a data URL.
+fn icon(folder: &Path, manifest: &Value) -> Option<String> {
+    let icons = manifest["icons"].as_object()?;
+    let mut sizes: Vec<(u32, &str)> =
+        icons.iter().filter_map(|(size, path)| Some((size.parse().ok()?, path.as_str()?))).collect();
+    sizes.sort();
+    // The smallest one that is still sharp at 20 pixels on a dense screen, else the largest.
+    let (_, path) = sizes.iter().find(|(size, _)| *size >= 32).or(sizes.last())?;
+    let file = folder.join(path.trim_start_matches('/'));
+    // Stays inside the extension's folder.
+    if path.contains("..") {
+        return None;
+    }
+    let data = fs::read(&file).ok().filter(|data| data.len() < 256 * 1024)?;
+    let mime = match file.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "svg" => "image/svg+xml",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        _ => return None,
+    };
+    Some(format!("data:{mime};base64,{}", base64(&data)))
+}
+
+fn base64(data: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut text = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let bits = (chunk[0] as u32) << 16 | (*chunk.get(1).unwrap_or(&0) as u32) << 8 | *chunk.get(2).unwrap_or(&0) as u32;
+        for place in 0..4 {
+            if place <= chunk.len() {
+                text.push(LETTERS[(bits >> (18 - 6 * place) & 63) as usize] as char);
+            } else {
+                text.push('=');
+            }
+        }
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn base64() {
+        assert_eq!(super::base64(b""), "");
+        assert_eq!(super::base64(b"f"), "Zg==");
+        assert_eq!(super::base64(b"fo"), "Zm8=");
+        assert_eq!(super::base64(b"foo"), "Zm9v");
+        assert_eq!(super::base64(b"foobar"), "Zm9vYmFy");
+    }
 }
 
 /// Names like "__MSG_appName__" are kept in a file per language.

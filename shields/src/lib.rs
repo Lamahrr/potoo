@@ -189,8 +189,17 @@ impl Store {
         self.dir.join("my-rules.txt")
     }
 
-    /// Loads the compiled engine, if there is a usable one.
+    fn fixes_path(&self) -> PathBuf {
+        self.dir.join("fixes-version")
+    }
+
+    /// Loads the compiled engine, if there is a usable one. One compiled before the current
+    /// corrections is compiled again from the lists on disk, if they are there.
     pub fn load(&self) -> Option<Shields> {
+        let current = fs::read_to_string(self.fixes_path()).is_ok_and(|version| version == lists::FIXES_VERSION);
+        if !current && let Ok(shields) = self.rebuild() {
+            return Some(shields);
+        }
         Shields::from_compiled(&fs::read(self.engine_path()).ok()?)
     }
 
@@ -215,12 +224,14 @@ impl Store {
         if texts.is_empty() {
             return Err(io::Error::new(io::ErrorKind::NotFound, "no filter lists downloaded yet"));
         }
+        texts.push((lists::FIXES.to_owned(), true));
         if let Ok(text) = fs::read_to_string(self.user_rules_path()) {
             texts.push((text, true));
         }
         let shields =
             Shields::from_lists(texts.iter().map(|(text, trusted)| (text.as_str(), *trusted)));
         write_atomic(&self.engine_path(), &shields.compile())?;
+        write_atomic(&self.fixes_path(), lists::FIXES_VERSION.as_bytes())?;
         Ok(shields)
     }
 

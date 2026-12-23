@@ -129,7 +129,12 @@ wrap_resource_request_handler! {
                     request.set_url(Some(&CefString::from(&*url)));
                     return ReturnValue::CONTINUE;
                 }
-                verdict => return block(verdict, &subject.top, &self.stand_in),
+                verdict => {
+                    if std::env::var_os("POTOO_DEBUG").is_some() {
+                        eprintln!("potoo: blocked {} on {}", subject.url, subject.top);
+                    }
+                    return block(verdict, &subject.top, &self.stand_in);
+                }
             }
 
             let Some(host) = subject.cloak_candidate().map(str::to_owned) else {

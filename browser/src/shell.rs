@@ -1146,6 +1146,11 @@ fn act(message: &Value) -> Option<()> {
         "tab" => tab_command(id, message["command"].as_str()?)?,
         "moveTab" => move_tab(id, message["index"].as_u64()? as usize),
         // A right click on the narrow sidebar: the menu needs the room of the wide one.
+        "menuKeyboard" => {
+            if let Some(menu) = with(|shell| shell.menu.clone()) {
+                menu.request_focus();
+            }
+        }
         "tabMenu" => {
             open_menu(true);
             run_in_menu(&format!("shell.tabMenu({id}, {})", message["y"].as_f64()?));
