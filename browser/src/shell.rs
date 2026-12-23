@@ -2201,17 +2201,66 @@ wrap_client! {
     }
 }
 
+/// Sign-in windows of extensions (`chrome.identity.launchWebAuthFlow`) and the popups they open.
+/// They stay windows: the extension waits for the sign-in to end in exactly this window.
+static SIGN_IN: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+/// Popups a sign-in window has asked for and that are not there yet.
+static SIGN_IN_POPUPS: Mutex<usize> = Mutex::new(0);
+
+fn is_sign_in(browser: Option<&Browser>) -> bool {
+    browser.is_some_and(|browser| SIGN_IN.lock().unwrap().contains(&browser.identifier()))
+}
+
 wrap_life_span_handler! {
     struct ForeignLifeSpanHandler;
 
     impl LifeSpanHandler {
+        fn on_before_popup(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _popup_id: ::std::os::raw::c_int,
+            _target_url: Option<&CefString>,
+            _target_frame_name: Option<&CefString>,
+            _target_disposition: WindowOpenDisposition,
+            _user_gesture: ::std::os::raw::c_int,
+            _popup_features: Option<&PopupFeatures>,
+            _window_info: Option<&mut WindowInfo>,
+            _client: Option<&mut Option<Client>>,
+            _settings: Option<&mut BrowserSettings>,
+            _extra_info: Option<&mut Option<DictionaryValue>>,
+            _no_javascript_access: Option<&mut ::std::os::raw::c_int>,
+        ) -> ::std::os::raw::c_int {
+            // "Sign in with Google" and the like, from inside a sign-in window.
+            if is_sign_in(browser.as_deref()) {
+                *SIGN_IN_POPUPS.lock().unwrap() += 1;
+            }
+            0
+        }
+
         fn on_after_created(&self, browser: Option<&mut Browser>) {
             let Some(browser) = browser.cloned() else { return };
             app::browser_opened(Some(&mut browser.clone()));
+            // Chromium loads the sign-in page of an extension before it puts it into a window. All
+            // other windows of Chromium's own start empty.
+            let loaded = browser.main_frame().map(|frame| text(&frame.url())).unwrap_or_default();
+            let asked = {
+                let mut popups = SIGN_IN_POPUPS.lock().unwrap();
+                let asked = *popups > 0;
+                *popups = popups.saturating_sub(1);
+                asked
+            };
+            if asked || loaded.starts_with("https://") || loaded.starts_with("http://") {
+                SIGN_IN.lock().unwrap().push(browser.identifier());
+                return;
+            }
             post_task(ThreadId::UI, Some(&mut CloseForeign::new(browser)));
         }
 
         fn on_before_close(&self, browser: Option<&mut Browser>) {
+            if let Some(browser) = browser.as_deref() {
+                SIGN_IN.lock().unwrap().retain(|id| *id != browser.identifier());
+            }
             app::browser_closed(browser);
         }
     }
@@ -2223,12 +2272,15 @@ wrap_request_handler! {
     impl RequestHandler {
         fn on_before_browse(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
             request: Option<&mut Request>,
             _user_gesture: ::std::os::raw::c_int,
             _is_redirect: ::std::os::raw::c_int,
         ) -> ::std::os::raw::c_int {
+            if is_sign_in(browser.as_deref()) {
+                return 0;
+            }
             let url = request.map(|request| text(&request.url())).unwrap_or_default();
             if frame.is_some_and(|frame| frame.is_main() != 0)
                 && ["http://", "https://", "chrome-extension://"].iter().any(|start| url.starts_with(start))
