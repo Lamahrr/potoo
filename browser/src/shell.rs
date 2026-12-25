@@ -65,6 +65,7 @@ enum Wanted {
 
 /// Chromium's command for a new tab.
 const IDC_NEW_TAB: i32 = 34014;
+const IDC_PRINT: i32 = 35003;
 /// Set while Potoo itself runs a command of Chromium; see `ShellCommandHandler`.
 static OWN_COMMAND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -711,6 +712,11 @@ fn chrome_tab_created(browser: Browser) {
             frame.load_url(Some(&url.into()));
         }
     };
+    // Chromium gives a new tab the keyboard. While the bird flies or the search box is open, the
+    // interface keeps it.
+    if with(|shell| shell.page_hidden() || shell.menu_open) == Some(true) {
+        focus_shell();
+    }
     match wanted {
         Some(Wanted::Wake(id)) => {
             let url = with(|shell| {
@@ -771,6 +777,9 @@ fn show_active_chrome_tab() {
     if let Some(host) = browser.and_then(|browser| browser.host()) {
         // Our patched CEF makes the focused tab the active one.
         host.set_focus(1);
+        if with(|shell| shell.page_hidden() || shell.menu_open) == Some(true) {
+            focus_shell();
+        }
     }
 }
 
@@ -863,6 +872,15 @@ fn tab_command(id: i32, command: &str) -> Option<()> {
 
 pub fn print(browser: &Browser) {
     let id = tab_of(Some(browser));
+    // Normal tabs have Chromium's own dialog, with a preview and the printers.
+    let normal = with(|shell| shell.tabs.iter().any(|tab| Some(tab.id) == id && !tab.private));
+    if normal == Some(true) {
+        if let Some(id) = id.filter(|id| with(|shell| shell.active) != Some(Some(*id))) {
+            select(id);
+        }
+        chrome_command(IDC_PRINT);
+        return;
+    }
     let title = with(|shell| shell.tabs.iter().find(|tab| Some(tab.id) == id).map(|tab| tab.title.clone()));
     printing::print(browser, &title.flatten().unwrap_or_default());
 }
@@ -982,7 +1000,9 @@ fn select(id: i32) {
         (true, false) => {}
     }
     layout();
-    view.request_focus();
+    // The interface keeps the keyboard if the page stays hidden, as without the internet.
+    take_keyboard();
+    let _ = view;
     render();
 }
 
@@ -1181,7 +1201,7 @@ wrap_task! {
     impl Task {
         fn execute(&self) {
             let Some((view, chrome)) = with(|shell| (shell.view.clone(), shell.chrome.clone())) else { return };
-            if chrome.has_focus() != 0 && with(|shell| shell.page_hidden()) == Some(true) {
+            if chrome.has_focus() != 0 && with(|shell| shell.page_hidden() || shell.menu_open) == Some(true) {
                 view.request_focus();
             }
         }
@@ -2484,11 +2504,14 @@ wrap_keyboard_handler! {
 
         fn on_key_event(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             event: Option<&KeyEvent>,
             _os_event: Option<&mut sys::XEvent>,
         ) -> ::std::os::raw::c_int {
-            event.is_some_and(|event| event.type_ == KeyEventType::RAWKEYDOWN && late_shortcut(event)) as _
+            let handled = event.is_some_and(|event| event.type_ == KeyEventType::RAWKEYDOWN && late_shortcut(event));
+            // What the interface leaves alone must not reach Chromium's shortcuts in the window: Esc
+            // would stop the page that is loading.
+            (handled || is_shell(browser.as_deref())) as _
         }
     }
 }
