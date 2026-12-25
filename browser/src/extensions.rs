@@ -45,7 +45,19 @@ fn describe(folder: &Path) -> Option<(String, Value)> {
     .into_iter()
     .find_map(|page| page.as_str().filter(|page| !page.is_empty()))
     .map(|page| format!("chrome-extension://{id}/{}", page.trim_start_matches('/')));
-    let item = json!({ "title": name, "page": page, "url": format!("{STORE}{id}"), "version": manifest["version"], "icon": icon(&newest, &manifest) });
+    // Without a popup, its button does something itself, like opening its side panel.
+    let popup = manifest["action"]["default_popup"].as_str().is_some_and(|page| !page.is_empty());
+    let button = state::new_look() && manifest["action"].is_object() && !popup;
+    let item = json!({
+        "id": id,
+        "title": name,
+        "page": page,
+        "button": button,
+        "panel": manifest["side_panel"]["default_path"].is_string(),
+        "url": format!("{STORE}{id}"),
+        "version": manifest["version"],
+        "icon": icon(&newest, &manifest),
+    });
     Some((name, item))
 }
 

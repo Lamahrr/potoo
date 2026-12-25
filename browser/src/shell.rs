@@ -1519,6 +1519,16 @@ fn act(message: &Value) -> Option<()> {
         }
         "back" => active_browser()?.go_back(),
         "forward" => active_browser()?.go_forward(),
+        // As if its button in Chromium's toolbar were pressed: it opens its side panel or does its
+        // own thing. Only Chromium's tabs have such buttons.
+        "extensionButton" => {
+            let tab = active_tab().filter(|tab| !tab.private)?;
+            let id = message["id"].as_str().filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_lowercase()))?;
+            let mut params = dictionary_value_create()?;
+            params.set_string(Some(&"id".into()), Some(&id.into()));
+            params.set_string(Some(&"targetId".into()), Some(&"".into()));
+            tab.browser?.host()?.execute_dev_tools_method(0, Some(&"Extensions.triggerAction".into()), Some(&mut params));
+        }
         "reload" => active_browser()?.reload(),
         "shield" => {
             let tab = active_tab()?;
