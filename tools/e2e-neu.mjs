@@ -144,7 +144,8 @@ await test('link in new tab leaves no empty tab, download survives', async () =>
     await reaches('neuertab.bin', 'done');
     equal(fs.statSync(`${folder}/neuertab.bin`).size, 2_000_000);
     await sleep(500);
-    equal((await list()).filter(t => t.type === 'page').length, 4);
+    // Interface, sidebar, the first tab of Chromium's window of the normal tabs, and two tabs.
+    equal((await list()).filter(t => t.type === 'page').length, 5);
 });
 await test('pause, resume, cancel', async () => {
     await load('/file/pause.bin?60'); await reaches('pause.bin', 'running'); await sleep(800);
@@ -542,11 +543,13 @@ await test('deleting cookies', async () => {
     equal(fs.existsSync(`${data}/potoo-browser-neu/clear-sites`), true);
     key('Escape'); await sleep(300);
 });
-await test('printing makes a PDF, also when the page asks for it', async () => {
-    const printed = () => fs.existsSync(`${data}/opened`) ? fs.readFileSync(`${data}/opened`, 'utf8').split('\n').filter(l => l.endsWith('/Links.pdf')).length : 0;
+await test("printing shows Chromium's dialog, also when the page asks for it", async () => {
+    const dialog = async () => (await list()).some(t => t.url.startsWith('chrome://print'));
     await act({ action: 'select', id: (await state()).tabs.find(t => t.title === 'Links').id }); await sleep(400);
-    key('ctrl+p'); await until('first', () => printed() === 1);
-    await inPage('/links', 'setTimeout(print); 0'); await sleep(1800); picture('29-selbst'); await until('second', () => printed() === 2);
+    key('ctrl+p'); await until('first', dialog); await sleep(1500); picture('29-drucken');
+    key('Escape'); await until('closed', async () => !(await dialog()));
+    await inPage('/links', 'setTimeout(print); 0'); await until('second', dialog); await sleep(800);
+    key('Escape'); await until('closed again', async () => !(await dialog()));
     equal(await inPage('/links', 'document.title'), 'Links');
 });
 await test('the bird follows the text', async () => {

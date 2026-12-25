@@ -78,6 +78,10 @@ pub fn handler_for(
     if !url.starts_with("http") {
         return None;
     }
+    // Chromium fetches the icon of a normal tab itself, without the page as the source.
+    if request.resource_type() == ResourceType::FAVICON {
+        return None;
+    }
     let kind = kind_of(request.resource_type());
     let initiator = initiator.map(CefString::to_string).filter(|origin| origin.starts_with("http"));
     let top = if kind == "main_frame" {

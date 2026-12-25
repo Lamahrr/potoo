@@ -21,9 +21,14 @@ short=${full#*+g}; short=${short%%+*}; branch=$(echo "${full##*chromium-}" | cut
 commit=$(curl -sf "https://api.github.com/repos/chromiumembedded/cef/commits/$short" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sha"])')
 [ -n "$commit" ] || { echo "Stand $short von CEF nicht gefunden." >&2; exit 1; }
 result_dir=potoo-cef-$version
+patches=$PWD/tools/cef-patches
 mkdir -p "$here"; cd "$here" || exit 1
 say() { echo "=== $(date '+%d.%m. %H:%M') $*" | tee -a "$log"; }
 box() { distrobox enter cefbau -- "$@" >> "$log" 2>&1; }
+# Applies a patch once: if it is already in, nothing happens.
+apply() {
+    box bash -c "cd '$1' && { patch -p1 -R -s -f --dry-run < '$2' > /dev/null || patch -p1 -N < '$2'; }"
+}
 automate() {
     box env GN_DEFINES="is_official_build=true use_sysroot=true symbol_level=0 proprietary_codecs=true ffmpeg_branding=Chrome is_component_ffmpeg=true chrome_pgo_phase=0" \
         CEF_ARCHIVE_FORMAT=tar.bz2 nice -n 10 python3 "$here/automate-git-$branch.py" --download-dir="$here/src" --branch=$branch --checkout=$commit \
@@ -39,6 +44,9 @@ run() {
     automate --no-build --no-distrib || return 1
     say "2/4 Bauwerkzeuge installieren"
     box sudo env DEBIAN_FRONTEND=noninteractive "$here/src/chromium/src/build/install-build-deps.sh" --no-prompt --no-chromeos-fonts --no-arm --no-nacl || return 1
+    say "Potoos Änderungen an CEF und Chromium (tools/cef-patches)"
+    apply "$here/src/chromium/src/cef" "$patches/cef-views-tabbed.patch" || return 1
+    apply "$here/src/chromium/src" "$patches/chromium-views-tabbed.patch" || return 1
     say "3/4 Bauen (viele Stunden)"
     rm -rf "$here"/src/chromium/src/cef/binary_distrib/potoo*
     automate --no-update --force-build || return 1
@@ -61,7 +69,7 @@ run() {
 }
 
 # Keeps the computer awake while it builds.
-systemd-inhibit --what=idle:sleep --who="Potoo" --why="Chromium wird gebaut" bash -c "$(declare -f say box automate run); here=$here log=$log branch=$branch commit=$commit version=$version result_dir=$result_dir; run"
+systemd-inhibit --what=idle:sleep --who="Potoo" --why="Chromium wird gebaut" bash -c "$(declare -f say box apply automate run); here=$here log=$log branch=$branch commit=$commit version=$version result_dir=$result_dir patches=$patches; run"
 result=$?
 [ $result = 0 ] || say "Abgebrochen mit Fehler, Einzelheiten oben"
 df -h "$here" | tail -1 >> "$log"

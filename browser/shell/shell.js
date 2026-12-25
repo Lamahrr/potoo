@@ -808,8 +808,17 @@ function makePage(item) {
         row.querySelector('b').textContent = [...item.title][0]?.toUpperCase() ?? '';
         if (item.icon) row.querySelector('b').replaceChildren(make('img', '', { src: item.icon, alt: '' }));
         row.querySelector('small').textContent = `Version ${item.version}`;
-        row.firstElementChild.title = item.page ? T('In einem Tab öffnen', 'Open in a tab') : T('Im Store zeigen', 'Show in the store');
-        row.firstElementChild.addEventListener('click', () => go(true));
+        row.firstElementChild.title = item.button ? (item.panel ? T('Seitenleiste öffnen', 'Open its side panel') : T('Knopf drücken', 'Press its button'))
+            : item.page ? T('In einem Tab öffnen', 'Open in a tab') : T('Im Store zeigen', 'Show in the store');
+        row.firstElementChild.addEventListener('click', () => {
+            const tab = state.tabs.find(t => t.id === state.active);
+            if (!item.button || !tab || tab.private) return go(true);
+            hideLibrary();
+            over = false;
+            $('palette').hidden = true;
+            send('extensionButton', { id: item.id });
+            send('uncover');
+        });
         // Only the store can remove it.
         row.lastElementChild.title = row.lastElementChild.ariaLabel = T('Im Store entfernen', 'Remove in the store');
         row.lastElementChild.addEventListener('click', () => go(true, item.url));

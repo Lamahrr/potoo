@@ -1,33 +1,66 @@
-diff --git a/libcef/browser/alloy/alloy_browser_host_impl.cc b/libcef/browser/alloy/alloy_browser_host_impl.cc
-index 83bbddd59..741b8c09d 100644
---- a/libcef/browser/alloy/alloy_browser_host_impl.cc
-+++ b/libcef/browser/alloy/alloy_browser_host_impl.cc
-@@ -3,6 +3,9 @@
- // Use of this source code is governed by a BSD-style license that can be
- // found in the LICENSE file.
- 
+diff --git a/libcef/browser/browser_info_manager.cc b/libcef/browser/browser_info_manager.cc
+index 0ad39d1e5..c1bcd37d1 100644
+--- a/libcef/browser/browser_info_manager.cc
++++ b/libcef/browser/browser_info_manager.cc
+@@ -12,6 +12,9 @@
+ #include "cef/libcef/browser/browser_guest_util.h"
+ #include "cef/libcef/browser/browser_host_base.h"
+ #include "cef/libcef/browser/browser_platform_delegate.h"
 +#include "cef/libcef/browser/chrome/browser_util.h"
++#include "cef/libcef/browser/chrome/chrome_browser_host_impl.h"
++#include "chrome/browser/ui/browser.h"
+ #include "cef/libcef/browser/context.h"
+ #include "cef/libcef/browser/thread_util.h"
+ #include "cef/libcef/common/api_version_util.h"
+@@ -26,6 +29,8 @@
+ #include "content/public/browser/web_ui.h"
+ #include "content/public/browser/web_ui_controller.h"
+ #include "content/public/common/url_constants.h"
 +#include "extensions/browser/view_type_utils.h"
 +#include "extensions/common/mojom/view_type.mojom.h"
- #include "cef/libcef/browser/alloy/alloy_browser_host_impl.h"
  
- #include <memory>
-@@ -138,6 +141,15 @@ CefRefPtr<AlloyBrowserHostImpl> AlloyBrowserHostImpl::Create(
-     return nullptr;
+ namespace {
+ 
+@@ -222,6 +227,18 @@ bool CefBrowserInfoManager::CanCreateWindow(
+       pending_popup->use_default_browser_creation = true;
+     }
+ 
++    // With --cef-views-tabbed, a popup of a tab in a Views-hosted normal Browser
++    // becomes a tab of that Browser, like in Chrome, instead of a BrowserView of
++    // its own.
++    if (cef::ViewsTabbed() && browser->IsChromeStyle() && browser->HasView()) {
++      auto* chrome_browser =
++          ChromeBrowserHostImpl::FromBaseChecked(browser)->browser();
++      if (chrome_browser &&
++          chrome_browser->GetType() == BrowserWindowInterface::TYPE_NORMAL) {
++        pending_popup->use_default_browser_creation = true;
++      }
++    }
++
+     create_params.popup_with_views_hosted_opener = ShouldCreateViewsHostedPopup(
+         browser, pending_popup->use_default_browser_creation);
+ 
+@@ -651,6 +668,20 @@ bool CefBrowserInfoManager::IsExcludedFrameHost(content::RenderFrameHost* rfh) {
+     return true;
    }
  
-+  // Potoo: an extension's side panel that the client shows next to the tabs
-+  // (extra_info "potoo_side_panel"). chrome.runtime.getContexts() then reports
-+  // it like Chrome's own side panel.
-+  if (cef::ViewsTabbed() && create_params.extra_info &&
-+      create_params.extra_info->HasKey("potoo_side_panel")) {
-+    extensions::SetViewType(web_contents,
-+                            extensions::mojom::ViewType::kExtensionSidePanel);
++  // Potoo: an extension's side panel, popup or offscreen document that Chrome
++  // made itself has no CefBrowser. Without this its renderer waits for the
++  // timeout.
++  if (cef::ViewsTabbed() && !CefBrowserHostBase::GetBrowserForHost(rfh)) {
++    switch (extensions::GetViewType(web_contents)) {
++      case extensions::mojom::ViewType::kExtensionSidePanel:
++      case extensions::mojom::ViewType::kExtensionPopup:
++      case extensions::mojom::ViewType::kOffscreenDocument:
++        return true;
++      default:
++        break;
++    }
 +  }
 +
-   GURL url = url_util::MakeGURL(create_params.url, /*fixup=*/true);
+   return false;
+ }
  
-   if (!url.is_empty()) {
 diff --git a/libcef/browser/chrome/browser_util.h b/libcef/browser/chrome/browser_util.h
 index 6ac43f640..499092514 100644
 --- a/libcef/browser/chrome/browser_util.h
@@ -113,10 +146,20 @@ index d1a4f47e0..da8520a6f 100644
    // Browser::PictureInPictureBrowserSupportsWindowFeature.
    if (static_cast<WindowFeatureController::WindowFeature>(feature) ==
 diff --git a/libcef/browser/chrome/chrome_browser_host_impl.cc b/libcef/browser/chrome/chrome_browser_host_impl.cc
-index 959d90d3d..b82c5dd6c 100644
+index 959d90d3d..9f59b040f 100644
 --- a/libcef/browser/chrome/chrome_browser_host_impl.cc
 +++ b/libcef/browser/chrome/chrome_browser_host_impl.cc
-@@ -420,8 +420,11 @@ Browser* ChromeBrowserHostImpl::CreateBrowser(
+@@ -375,7 +375,8 @@ bool ChromeBrowserHostImpl::Navigate(const content::OpenURLParams& params) {
+     nav_params.source_contents = GetWebContents();
+ 
+     nav_params.tabstrip_add_types = AddTabTypes::ADD_NONE;
+-    if (params.user_gesture) {
++    // With --cef-views-tabbed the embedder decides what is shown and focused.
++    if (params.user_gesture && !cef::ViewsTabbed()) {
+       nav_params.window_action = NavigateParams::WindowAction::kShowWindow;
+     }
+     ::Navigate(&nav_params);
+@@ -420,8 +421,11 @@ Browser* ChromeBrowserHostImpl::CreateBrowser(
    ChromeBrowserView* chrome_browser_view = nullptr;
    if (params.browser_view) {
      if (chrome_params.type == BrowserWindowInterface::TYPE_NORMAL) {

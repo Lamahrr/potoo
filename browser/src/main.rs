@@ -5,7 +5,6 @@ mod bookmarks;
 mod control;
 mod downloads;
 mod extensions;
-mod hidden;
 mod history;
 mod logins;
 mod network;
@@ -69,6 +68,10 @@ fn main() {
         eprintln!("potoo: the toolbar button will not work: {error}");
     }
     printing::clean();
+    // Potoo restores its tabs itself. Chromium would open its own copies of them in our window.
+    if state::new_look() {
+        let _ = std::fs::remove_dir_all(state::data_dir().join("profile/Default/Sessions"));
+    }
     history::finish_clearing();
     if !state::load_engine() {
         eprintln!("potoo: first start, downloading filter lists ...");
