@@ -1,3 +1,33 @@
+diff --git a/libcef/browser/alloy/alloy_browser_host_impl.cc b/libcef/browser/alloy/alloy_browser_host_impl.cc
+index 83bbddd59..741b8c09d 100644
+--- a/libcef/browser/alloy/alloy_browser_host_impl.cc
++++ b/libcef/browser/alloy/alloy_browser_host_impl.cc
+@@ -3,6 +3,9 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include "cef/libcef/browser/chrome/browser_util.h"
++#include "extensions/browser/view_type_utils.h"
++#include "extensions/common/mojom/view_type.mojom.h"
+ #include "cef/libcef/browser/alloy/alloy_browser_host_impl.h"
+ 
+ #include <memory>
+@@ -138,6 +141,15 @@ CefRefPtr<AlloyBrowserHostImpl> AlloyBrowserHostImpl::Create(
+     return nullptr;
+   }
+ 
++  // Potoo: an extension's side panel that the client shows next to the tabs
++  // (extra_info "potoo_side_panel"). chrome.runtime.getContexts() then reports
++  // it like Chrome's own side panel.
++  if (cef::ViewsTabbed() && create_params.extra_info &&
++      create_params.extra_info->HasKey("potoo_side_panel")) {
++    extensions::SetViewType(web_contents,
++                            extensions::mojom::ViewType::kExtensionSidePanel);
++  }
++
+   GURL url = url_util::MakeGURL(create_params.url, /*fixup=*/true);
+ 
+   if (!url.is_empty()) {
 diff --git a/libcef/browser/chrome/browser_util.h b/libcef/browser/chrome/browser_util.h
 index 6ac43f640..499092514 100644
 --- a/libcef/browser/chrome/browser_util.h
