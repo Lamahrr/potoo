@@ -109,6 +109,9 @@ struct Shell {
     wanted: std::collections::VecDeque<Wanted>,
     /// How many of them Chromium has been asked for.
     asked: usize,
+    /// Until then, a normal tab that gets the keyboard is not taken as Chromium's choice: Potoo
+    /// itself has just changed the tabs.
+    quiet_until: Option<Instant>,
     /// The user wants to quit although downloads are running.
     leave_anyway: bool,
     /// The search box is open, so the page is hidden.
@@ -265,6 +268,7 @@ wrap_window_delegate! {
                 leaving: Vec::new(),
                 wanted: Default::default(),
                 asked: 0,
+                quiet_until: None,
                 leave_anyway: false,
                 covered: false,
                 flying: false,
@@ -677,6 +681,9 @@ fn ask_for_chrome_tabs() {
         let ask = with(|shell| {
             let ask = ANCHOR.lock().unwrap().is_some() && shell.asked < shell.wanted.len();
             shell.asked += ask as usize;
+            if ask {
+                shell.quiet_until = Some(Instant::now() + Duration::from_millis(800));
+            }
             ask
         });
         if ask != Some(true) {
@@ -2205,6 +2212,18 @@ wrap_task! {
 }
 
 wrap_task! {
+    struct SelectTab {
+        id: i32,
+    }
+
+    impl Task {
+        fn execute(&self) {
+            select(self.id);
+        }
+    }
+}
+
+wrap_task! {
     struct FlushWanted;
 
     impl Task {
@@ -2455,15 +2474,23 @@ wrap_focus_handler! {
         // active tab, also when it is meant to stay behind. And a page hidden behind the search box
         // or the sidebar would take the keys away from it.
         fn on_set_focus(&self, browser: Option<&mut Browser>, source: FocusSource) -> ::std::os::raw::c_int {
-            if std::env::var_os("POTOO_DEBUG").is_some() {
-                eprintln!("potoo: Fokus für {:?} von {source:?}", browser.as_deref().map(|b| b.identifier()));
-            }
             let Some(id) = tab_of(browser.as_deref()) else { return 0 };
             let hidden = with(|shell| shell.active != Some(id) || shell.page_hidden() || shell.menu_open);
-            if std::env::var_os("POTOO_DEBUG").is_some() {
-                eprintln!("potoo: Fokus für Tab {id}, verdeckt {hidden:?}");
-            }
             (source == FocusSource::NAVIGATION && hidden == Some(true)) as _
+        }
+
+        // Only the tab Chromium shows can get the keyboard. If that is another normal tab than ours,
+        // an extension or Chromium has chosen it: Potoo shows it too.
+        fn on_got_focus(&self, browser: Option<&mut Browser>) {
+            let Some(id) = tab_of(browser.as_deref()) else { return };
+            let other = with(|shell| {
+                shell.active != Some(id)
+                    && shell.tabs.iter().any(|tab| tab.id == id && !tab.private)
+                    && shell.quiet_until.is_none_or(|until| Instant::now() > until)
+            });
+            if other == Some(true) {
+                post_task(ThreadId::UI, Some(&mut SelectTab::new(id)));
+            }
         }
     }
 }
