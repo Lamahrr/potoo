@@ -1,5 +1,5 @@
 diff --git a/libcef/browser/browser_info_manager.cc b/libcef/browser/browser_info_manager.cc
-index 0ad39d1e5..2bdbbcb6c 100644
+index 0ad39d1e5..c1bcd37d1 100644
 --- a/libcef/browser/browser_info_manager.cc
 +++ b/libcef/browser/browser_info_manager.cc
 @@ -12,6 +12,9 @@
@@ -12,7 +12,16 @@ index 0ad39d1e5..2bdbbcb6c 100644
  #include "cef/libcef/browser/context.h"
  #include "cef/libcef/browser/thread_util.h"
  #include "cef/libcef/common/api_version_util.h"
-@@ -222,6 +225,18 @@ bool CefBrowserInfoManager::CanCreateWindow(
+@@ -26,6 +29,8 @@
+ #include "content/public/browser/web_ui.h"
+ #include "content/public/browser/web_ui_controller.h"
+ #include "content/public/common/url_constants.h"
++#include "extensions/browser/view_type_utils.h"
++#include "extensions/common/mojom/view_type.mojom.h"
+ 
+ namespace {
+ 
+@@ -222,6 +227,18 @@ bool CefBrowserInfoManager::CanCreateWindow(
        pending_popup->use_default_browser_creation = true;
      }
  
@@ -30,6 +39,27 @@ index 0ad39d1e5..2bdbbcb6c 100644
 +
      create_params.popup_with_views_hosted_opener = ShouldCreateViewsHostedPopup(
          browser, pending_popup->use_default_browser_creation);
+ 
+@@ -651,6 +668,20 @@ bool CefBrowserInfoManager::IsExcludedFrameHost(content::RenderFrameHost* rfh) {
+     return true;
+   }
+ 
++  // Potoo: an extension's side panel, popup or offscreen document that Chrome
++  // made itself has no CefBrowser. Without this its renderer waits for the
++  // timeout.
++  if (cef::ViewsTabbed() && !CefBrowserHostBase::GetBrowserForHost(rfh)) {
++    switch (extensions::GetViewType(web_contents)) {
++      case extensions::mojom::ViewType::kExtensionSidePanel:
++      case extensions::mojom::ViewType::kExtensionPopup:
++      case extensions::mojom::ViewType::kOffscreenDocument:
++        return true;
++      default:
++        break;
++    }
++  }
++
+   return false;
+ }
  
 diff --git a/libcef/browser/chrome/browser_util.h b/libcef/browser/chrome/browser_util.h
 index 6ac43f640..499092514 100644
