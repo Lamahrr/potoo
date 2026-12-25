@@ -1,0 +1,26 @@
+--- a/chrome/browser/ui/views/frame/layout/browser_view_layout.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_layout.cc
+@@ -25,6 +25,7 @@
+ #include "ui/views/widget/widget_observer.h"
+ 
+ #if BUILDFLAG(ENABLE_CEF)
++#include "cef/libcef/browser/chrome/browser_util.h"
+ #include "cef/libcef/browser/chrome/views/chrome_views_util.h"
+ #endif
+ 
+@@ -148,6 +149,15 @@
+   if (browser) {
+     switch (browser->GetType()) {
+       case BrowserWindowInterface::Type::TYPE_NORMAL:
++#if BUILDFLAG(ENABLE_CEF)
++        // Potoo: a tabbed Views-hosted CEF Browser shows only the page, like
++        // a popup (see cef::ViewsTabbed).
++        if (cef::ViewsTabbed() && cef::BrowserForBWI(browser)->cef_delegate() &&
++            cef::BrowserForBWI(browser)->cef_delegate()->IsViewsHosted()) {
++          return std::make_unique<BrowserViewPopupLayoutImpl>(
++              std::move(delegate), std::move(views));
++        }
++#endif
+         return std::make_unique<BrowserViewTabbedLayoutImpl>(
+             std::move(delegate), std::move(views));
+       case BrowserWindowInterface::Type::TYPE_APP:

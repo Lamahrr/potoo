@@ -6,3 +6,4 @@ dist-next/
 .cef-path
 versions/
 dist-h264/
+dist-*/
