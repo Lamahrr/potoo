@@ -146,6 +146,10 @@ modules:
       - type: dir
         path: patches
         dest: potoo-patches
+      # A copy of tools/cef-patches (tools/cef-patches/erzeugen.sh keeps it in step)
+      - type: dir
+        path: cef-patches
+        dest: potoo-cef-patches
       - type: file
         path: bootstrap.sh
       - type: file

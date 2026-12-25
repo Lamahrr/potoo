@@ -8,6 +8,9 @@ python3 cef-ohne-git.py cef
 (cd cef && python3 tools/version_manager.py -u --fast-check && python3 tools/patcher.py)
 # What Flathub's Chromium needs of its changes (patches/)
 for patch in potoo-patches/*.patch; do patch -p1 < "$patch"; done
+# Potoo's own changes (tools/cef-patches): its tabs are real Chrome tabs
+(cd cef && patch -p1 < ../potoo-cef-patches/cef-views-tabbed.patch)
+patch -p1 < potoo-cef-patches/chromium-views-tabbed.patch
 
 mkdir -p third_party/node/linux
 ln -sfn /usr/lib/sdk/node24 third_party/node/linux/node-linux-x64

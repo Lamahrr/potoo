@@ -9,4 +9,5 @@ Nur aktiv mit dem Schalter `--cef-views-tabbed`. Ohne ihn verhält sich CEF wie 
 - Fokus: Laden und Navigieren holen sich nicht den Tastaturfokus (`kShowWindow`, `SetInitialFocus`), denn das entscheidet Potoo.
 - Knopf einer Erweiterung: `Extensions.triggerAction` mit leerer `targetId` aus der DevTools-Sitzung eines Tabs (`CefBrowserHost::ExecuteDevToolsMethod`) drückt den Knopf der Erweiterung für diesen Tab, auch ohne Toolbar. Öffnet er eine Seitenleiste (`openPanelOnActionClick`), zeigt das Popup-Layout Chromes eigene Seitenleiste rechts neben der Seite. `chrome.sidePanel`, `tabs.query` und die Bindung an Tabs funktionieren dann wie in Chrome. Ein Popup der Erweiterung zeigt Potoo selbst.
 - Wozu: Erweiterungen sehen und bedienen die Tabs nur, wenn sie echte Chrome-Tabs sind.
+- Patches neu schreiben: `tools/cef-patches/erzeugen.sh` (auch die Kopie für den Flathub-Bau). `tools/cef-bauen.sh` und der Flathub-Bau wenden sie an.
 - Bauen: Nach einer Änderung braucht `autoninja -C out/Release_GN_x64 libcef` in der Distrobox `cefbau` etwa 3 Minuten.
