@@ -48,6 +48,8 @@ wrap_app! {
                 let off = state::switch(command_line, "disable-features");
                 let off = if off.is_empty() { "FedCm".to_owned() } else { format!("{off},FedCm") };
                 command_line.append_switch_with_value(Some(&"disable-features".into()), Some(&off.as_str().into()));
+                // Our patched CEF: normal tabs are real Chrome tabs in our window (tools/cef-patches).
+                command_line.append_switch(Some(&"cef-views-tabbed".into()));
                 return;
             }
             // The start page and the toolbar button.

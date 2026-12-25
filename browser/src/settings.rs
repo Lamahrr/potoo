@@ -102,6 +102,8 @@ pub fn apply(context: &RequestContext) {
     app::prefer(context, "webrtc.ip_handling_policy", &|value| {
         value.set_string(Some(&"default_public_interface_only".into()))
     });
+    // Potoo keeps its own history. Chromium's own would stay after "clear history".
+    app::prefer(context, "history.saving_disabled", &|value| value.set_bool(1));
     app::prefer(context, "spellcheck.dictionaries", &|value| {
         let Some(mut list) = list_value_create() else { return 0 };
         list.set_string(0, Some(&"de".into()));

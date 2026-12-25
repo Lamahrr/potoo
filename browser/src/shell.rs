@@ -4,7 +4,7 @@
 //! Everything here runs on the UI thread. CEF may call back into this module while it handles a
 //! call, so `SHELL` must never be locked during calls that change views.
 
-use crate::{app, bookmarks, downloads, extensions, hidden, history, logins, network, pages, permissions, printing, settings, state, updates, vault};
+use crate::{app, bookmarks, downloads, extensions, history, logins, network, pages, permissions, printing, settings, state, updates, vault};
 use cef::*;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -25,6 +25,8 @@ const GAP: i32 = 8;
 const CORNER: i32 = 12;
 
 const SNAPSHOT_ID: i32 = 7701;
+/// `ShellViewDelegate` id of the view that holds the normal tabs.
+const CHROME_VIEW: i32 = -3;
 
 #[derive(Clone)]
 struct Tab {
@@ -54,6 +56,18 @@ struct Tab {
     offline: bool,
 }
 
+/// What a new Chrome tab is for.
+enum Wanted {
+    New { url: String, place: Place },
+    /// A tab from the last run or put to sleep, now chosen.
+    Wake(i32),
+}
+
+/// Chromium's command for a new tab.
+const IDC_NEW_TAB: i32 = 34014;
+/// Set while Potoo itself runs a command of Chromium; see `ShellCommandHandler`.
+static OWN_COMMAND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// How a page gets its tab.
 #[derive(Clone, Copy, Default)]
 struct Place {
@@ -70,6 +84,9 @@ struct Shell {
     /// Holds the tabs, and leaves the edge for the interface behind it.
     stage: Panel,
     view: BrowserView,
+    /// Holds the normal tabs: one Chrome-style view whose Chromium window has real tabs, so that
+    /// extensions see and control them. Shows the tab Chromium has active.
+    chrome: BrowserView,
     corners: Vec<OverlayController>,
     menu: BrowserView,
     menu_place: Option<OverlayController>,
@@ -86,7 +103,11 @@ struct Shell {
     /// Holds the cookies of the private tabs, in memory only.
     private: Option<RequestContext>,
     /// Closed tabs whose downloads are still running, with the number of their browser.
-    leaving: Vec<(i32, BrowserView)>,
+    leaving: Vec<(i32, Tab)>,
+    /// Normal tabs waiting for their Chrome tab, oldest first; see `want_chrome_tab`.
+    wanted: std::collections::VecDeque<Wanted>,
+    /// How many of them Chromium has been asked for.
+    asked: usize,
     /// The user wants to quit although downloads are running.
     leave_anyway: bool,
     /// The search box is open, so the page is hidden.
@@ -99,6 +120,13 @@ struct Shell {
 }
 
 static SHELL: Mutex<Option<Shell>> = Mutex::new(None);
+/// The first tab of the view of the normal tabs. Never shown: it keeps their Chromium window alive
+/// when there are none. Made before `SHELL`.
+static ANCHOR: Mutex<Option<Browser>> = Mutex::new(None);
+
+fn anchor() -> Option<Browser> {
+    ANCHOR.lock().unwrap().clone()
+}
 
 impl Shell {
     fn page_hidden(&self) -> bool {
@@ -198,23 +226,30 @@ wrap_window_delegate! {
 
     impl WindowDelegate {
         fn on_window_created(&self, window: Option<&mut Window>) {
-            let (Some(window), Some(view), Some(menu)) =
-                (window.cloned(), create_view(0, ORIGIN, false), create_view(0, MENU, false))
+            let (Some(window), Some(view), Some(menu), Some(chrome)) =
+                (window.cloned(), create_view(0, ORIGIN, false), create_view(0, MENU, false), create_view(CHROME_VIEW, "about:blank", false))
             else {
                 return;
             };
             window.set_title(Some(&"Potoo".into()));
             let Some(root) = panel_create(Some(&mut RootDelegate::new(()))) else { return };
             let Some(stage) = panel_create(Some(&mut RootDelegate::new(()))) else { return };
-            root.add_child_view(Some(&mut View::from(&view)));
+            // The Chrome-style view must reach the window first: Alloy views there would refuse it.
+            let mut chrome_child = View::from(&chrome);
+            chrome_child.set_visible(0);
+            stage.add_child_view(Some(&mut chrome_child));
             root.add_child_view(Some(&mut View::from(&stage)));
             arrange(&stage, false);
             window.add_child_view(Some(&mut View::from(&root)));
+            // The interface lies behind the tabs.
+            root.add_child_view(Some(&mut View::from(&view)));
+            root.reorder_child_view(Some(&mut View::from(&view)), 0);
             *SHELL.lock().unwrap() = Some(Shell {
                 window: window.clone(),
                 root,
                 stage,
                 view,
+                chrome,
                 corners: Vec::new(),
                 menu: menu.clone(),
                 menu_place: None,
@@ -227,6 +262,8 @@ wrap_window_delegate! {
                 closed: Vec::new(),
                 private: None,
                 leaving: Vec::new(),
+                wanted: Default::default(),
+                asked: 0,
                 leave_anyway: false,
                 covered: false,
                 flying: false,
@@ -246,7 +283,6 @@ wrap_window_delegate! {
             layout();
             window.center_window(Some(&Size { width: 1280, height: 820 }));
             window.show();
-            hidden::ensure();
             // Only counts once the window is there.
             if let Some(mut icon) = image_create() {
                 icon.add_png(1.0, Some(include_bytes!("../../ui/icon128.png")));
@@ -262,7 +298,6 @@ wrap_window_delegate! {
         }
 
         fn on_window_destroyed(&self, _window: Option<&mut Window>) {
-            hidden::close();
             let shell = SHELL.lock().unwrap().take();
             if let Some(shell) = shell {
                 history::save(&open_tabs(&shell));
@@ -312,8 +347,9 @@ wrap_window_delegate! {
             1
         }
 
+        // Needed for the Chrome-style view of the normal tabs.
         fn window_runtime_style(&self) -> RuntimeStyle {
-            RuntimeStyle::ALLOY
+            RuntimeStyle::CHROME
         }
     }
 }
@@ -346,7 +382,8 @@ wrap_button_delegate! {
 
 wrap_browser_view_delegate! {
     struct ShellViewDelegate {
-        // 0 is the interface itself, -1 a page opened by another page, -2 the developer tools.
+        // 0 is the interface itself, -1 a page opened by another page, -2 the developer tools,
+        // CHROME_VIEW the view of the normal tabs.
         id: i32,
     }
 
@@ -355,6 +392,9 @@ wrap_browser_view_delegate! {
     impl BrowserViewDelegate {
         fn on_browser_created(&self, _view: Option<&mut BrowserView>, browser: Option<&mut Browser>) {
             let browser = browser.cloned();
+            if self.id == CHROME_VIEW {
+                return;
+            }
             with(|shell| {
                 if let Some(tab) = shell.tabs.iter_mut().find(|tab| tab.id == self.id) {
                     tab.browser = browser;
@@ -364,7 +404,11 @@ wrap_browser_view_delegate! {
 
         fn browser_runtime_style(&self) -> RuntimeStyle {
             // Nothing else works for the developer tools.
-            if self.id == -2 { RuntimeStyle::CHROME } else { RuntimeStyle::ALLOY }
+            if self.id == -2 || self.id == CHROME_VIEW { RuntimeStyle::CHROME } else { RuntimeStyle::ALLOY }
+        }
+
+        fn chrome_toolbar_type(&self, _view: Option<&mut BrowserView>) -> ChromeToolbarType {
+            ChromeToolbarType::NONE
         }
 
         fn delegate_for_popup_browser_view(
@@ -385,11 +429,13 @@ wrap_browser_view_delegate! {
             popup_browser_view: Option<&mut BrowserView>,
             is_devtools: ::std::os::raw::c_int,
         ) -> ::std::os::raw::c_int {
-            let Some(view) = popup_browser_view.cloned().filter(|_| is_devtools == 0) else { return 0 };
+            // Popups of normal tabs are tabs of their own Chromium window (see the CEF patch).
+            let Some(view) = popup_browser_view.cloned().filter(|_| is_devtools == 0 && self.id != CHROME_VIEW) else { return 0 };
             let opener = tab_of(browser_view.and_then(|view| view.browser()).as_ref());
             let url = view.browser().and_then(|browser| browser.main_frame()).map(|frame| text(&frame.url()));
             let private = with(|shell| shell.tabs.iter().any(|tab| Some(tab.id) == opener && tab.private));
-            add_tab(view, &url.unwrap_or_default(), Place { opener, back: false, private: private == Some(true) }) as _
+            let browser = view.browser();
+            add_tab(view, browser, &url.unwrap_or_default(), Place { opener, back: false, private: private == Some(true) }) as _
         }
     }
 }
@@ -413,10 +459,12 @@ fn arrange(stage: &Panel, fullscreen: bool) {
 }
 
 fn layout() {
-    let Some((root, tabs, corners, active, menu, page_menu, covered, fullscreen)) = with(|shell| {
+    let Some((root, tabs, chrome, corners, active, menu, page_menu, covered, fullscreen)) = with(|shell| {
         (
             shell.root.clone(),
-            shell.tabs.iter().map(|tab| (tab.id, tab.view.clone())).collect::<Vec<_>>(),
+            shell.tabs.iter().filter(|tab| tab.private).map(|tab| (tab.id, tab.view.clone())).collect::<Vec<_>>(),
+            // Shows the normal tab that is active.
+            (shell.chrome.clone(), shell.tabs.iter().any(|tab| Some(tab.id) == shell.active && !tab.private)),
             shell.corners.clone(),
             shell.active,
             shell.menu_place.clone().map(|place| (place, shell.menu_open)),
@@ -442,6 +490,7 @@ fn layout() {
     for (id, view) in tabs {
         view.set_visible((active == Some(id) && !covered) as i32);
     }
+    chrome.0.set_visible((chrome.1 && !covered) as i32);
     let shown = active.is_some() && !covered && !fullscreen;
     let (right, bottom) = (card.x + card.width - CORNER, card.y + card.height - CORNER);
     let places = [(card.x, card.y), (right, card.y), (card.x, bottom), (right, bottom)];
@@ -544,7 +593,7 @@ fn restore_tabs(show: bool) {
             shell.next_id
         })
         .unwrap_or_default();
-        let Some(view) = create_view(id, url, false) else { continue };
+        let Some(view) = with(|shell| shell.chrome.clone()) else { continue };
         let word = |name: &str| saved[name].as_str().unwrap_or_default().to_owned();
         let tab = Tab {
             title: word("title"),
@@ -552,7 +601,7 @@ fn restore_tabs(show: bool) {
             loading: false,
             pinned: saved["pinned"] == true,
             asleep: true,
-            ..fresh_tab(id, view, url)
+            ..fresh_tab(id, view, None, url)
         };
         with(|shell| shell.tabs.push(tab));
         if shown.is_none() || saved["active"] == true {
@@ -564,11 +613,10 @@ fn restore_tabs(show: bool) {
     }
 }
 
-fn fresh_tab(id: i32, view: BrowserView, url: &str) -> Tab {
+fn fresh_tab(id: i32, view: BrowserView, browser: Option<Browser>, url: &str) -> Tab {
     Tab {
         id,
-        // Not there yet, unless another page opened this one.
-        browser: view.browser(),
+        browser,
         view,
         url: url.to_owned(),
         title: String::new(),
@@ -593,9 +641,142 @@ pub fn new_tab(url: &str) {
 }
 
 fn place_tab(url: &str, place: Place) {
+    if !place.private {
+        want_chrome_tab(Wanted::New { url: url.to_owned(), place });
+        return;
+    }
     let id = with(|shell| shell.next_id + 1).unwrap_or_default();
     if let Some(view) = create_view(id, url, place.private) {
-        add_tab(view, url, place);
+        // Not there yet; see on_browser_created.
+        add_tab(view, None, url, place);
+    }
+}
+
+/// Asks Chromium for a new tab in our window. It arrives in `chrome_tab_created`.
+fn want_chrome_tab(wanted: Wanted) {
+    with(|shell| shell.wanted.push_back(wanted));
+    ask_for_chrome_tabs();
+}
+
+/// Runs a command of Chromium in the window of the normal tabs.
+fn chrome_command(command: i32) {
+    let anchor = anchor();
+    if std::env::var_os("POTOO_DEBUG").is_some() {
+        eprintln!("potoo: Chromium-Befehl {command}, erster Tab {:?}", anchor.as_ref().map(|anchor| anchor.identifier()));
+    }
+    let Some(host) = anchor.and_then(|anchor| anchor.host()) else { return };
+    OWN_COMMAND.store(true, std::sync::atomic::Ordering::Relaxed);
+    host.execute_chrome_command(command, WindowOpenDisposition::CURRENT_TAB);
+    OWN_COMMAND.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Asks for the tabs that are wanted and not asked for yet. Waits for the window's first tab.
+fn ask_for_chrome_tabs() {
+    loop {
+        let ask = with(|shell| {
+            let ask = ANCHOR.lock().unwrap().is_some() && shell.asked < shell.wanted.len();
+            shell.asked += ask as usize;
+            ask
+        });
+        if ask != Some(true) {
+            return;
+        }
+        chrome_command(IDC_NEW_TAB);
+    }
+}
+
+/// Whether `browser` is a tab of the Chromium window of the normal tabs, other than the first.
+fn is_chrome_tab(browser: &Browser) -> bool {
+    let Some(host) = browser.host() else { return false };
+    let anchor = anchor().map(|anchor| anchor.identifier());
+    let url = browser.main_frame().map(|frame| text(&frame.url())).unwrap_or_default();
+    host.runtime_style() == RuntimeStyle::CHROME
+        && anchor.is_some_and(|anchor| anchor != browser.identifier())
+        && !url.starts_with("devtools://")
+        && !is_sign_in(Some(browser))
+}
+
+/// A new Chrome tab: one Potoo asked for, or one that a page, an extension or Chromium opened.
+fn chrome_tab_created(browser: Browser) {
+    let wanted = with(|shell| {
+        if shell.asked == 0 {
+            return None;
+        }
+        shell.asked -= 1;
+        shell.wanted.pop_front()
+    })
+    .flatten();
+    let load = |url: &str| {
+        if let Some(frame) = browser.main_frame() {
+            frame.load_url(Some(&url.into()));
+        }
+    };
+    match wanted {
+        Some(Wanted::Wake(id)) => {
+            let url = with(|shell| {
+                let tab = shell.tabs.iter_mut().find(|tab| tab.id == id)?;
+                tab.browser = Some(browser.clone());
+                Some(tab.url.clone())
+            })
+            .flatten();
+            let Some(url) = url else {
+                // Closed in the meantime.
+                close_chrome_tab(&browser);
+                return;
+            };
+            load(&url);
+            show_active_chrome_tab_soon();
+            render();
+        }
+        Some(Wanted::New { url, place }) => {
+            load(&url);
+            let view = with(|shell| shell.chrome.clone());
+            if let Some(view) = view {
+                add_tab(view, Some(browser), &url, place);
+            }
+        }
+        None => {
+            let opener_id = browser.host().map(|host| host.opener_identifier()).unwrap_or_default();
+            let opener = with(|shell| {
+                shell.tabs.iter().find(|tab| tab.browser.as_ref().is_some_and(|b| b.identifier() == opener_id)).map(|tab| tab.id)
+            })
+            .flatten();
+            let url = browser.main_frame().map(|frame| text(&frame.url())).unwrap_or_default();
+            let view = with(|shell| shell.chrome.clone());
+            if let Some(view) = view {
+                add_tab(view, Some(browser), &url, Place { opener, back: false, private: false });
+            }
+        }
+    }
+}
+
+/// Chromium shows the tab it has active: makes that the one Potoo shows. Waits until Chromium has
+/// finished what it is doing, which may activate another tab.
+fn show_active_chrome_tab_soon() {
+    post_task(ThreadId::UI, Some(&mut ShowActive::new()));
+}
+
+wrap_task! {
+    struct ShowActive;
+
+    impl Task {
+        fn execute(&self) {
+            show_active_chrome_tab();
+        }
+    }
+}
+
+fn show_active_chrome_tab() {
+    let browser = active_tab().filter(|tab| !tab.private).and_then(|tab| tab.browser);
+    if let Some(host) = browser.and_then(|browser| browser.host()) {
+        // Our patched CEF makes the focused tab the active one.
+        host.set_focus(1);
+    }
+}
+
+fn close_chrome_tab(browser: &Browser) {
+    if let Some(host) = browser.host() {
+        host.close_browser(1);
     }
 }
 
@@ -606,15 +787,15 @@ pub fn open_link(browser: &Browser, url: &str, back: bool, private: bool) {
     place_tab(url, Place { opener, back, private: private || from_private == Some(true) });
 }
 
-/// Shows `view` as a new tab: next to its opener, or else at the end.
-fn add_tab(view: BrowserView, url: &str, place: Place) -> bool {
+/// Shows `view` as a new tab: next to its opener, or else at the end. Normal tabs all share one view.
+fn add_tab(view: BrowserView, browser: Option<Browser>, url: &str, place: Place) -> bool {
     let Some((stage, id)) = with(|shell| {
         shell.next_id += 1;
         (shell.stage.clone(), shell.next_id)
     }) else {
         return false;
     };
-    let tab = Tab { opener: place.opener, private: place.private, ..fresh_tab(id, view.clone(), url) };
+    let tab = Tab { opener: place.opener, private: place.private, ..fresh_tab(id, view.clone(), browser, url) };
     let back = with(|shell| {
         // After the opener and what it has opened before.
         let own = |other: &Tab| place.opener.is_some() && (Some(other.id) == place.opener || other.opener == place.opener);
@@ -623,12 +804,16 @@ fn add_tab(view: BrowserView, url: &str, place: Place) -> bool {
         shell.tabs.insert(next.max(pinned), tab);
         place.back && shell.active.is_some()
     });
-    let mut child = View::from(&view);
-    if back == Some(true) {
-        child.set_visible(0);
+    if place.private {
+        let mut child = View::from(&view);
+        if back == Some(true) {
+            child.set_visible(0);
+        }
+        stage.add_child_view(Some(&mut child));
     }
-    stage.add_child_view(Some(&mut child));
     if back == Some(true) {
+        // Chromium has made the new tab its active one.
+        show_active_chrome_tab_soon();
         layout();
         render();
     } else {
@@ -783,15 +968,18 @@ fn select(id: i32) {
         let tab = shell.tabs.iter_mut().find(|tab| tab.id == id)?;
         let wakes = std::mem::take(&mut tab.asleep);
         tab.loading |= wakes;
-        let view = tab.view.clone();
+        let (view, private) = (tab.view.clone(), tab.private);
         shell.active = Some(id);
         shell.covered = false;
-        Some((view, wakes.then(|| shell.stage.clone())))
+        Some((view, private, wakes, shell.stage.clone()))
     });
-    let Some(Some((view, stage))) = view else { return };
-    if let Some(stage) = stage {
+    let Some(Some((view, private, wakes, stage))) = view else { return };
+    match (private, wakes) {
         // Its page starts to load with this.
-        stage.add_child_view(Some(&mut View::from(&view)));
+        (true, true) => stage.add_child_view(Some(&mut View::from(&view))),
+        (false, true) => want_chrome_tab(Wanted::Wake(id)),
+        (false, false) => show_active_chrome_tab(),
+        (true, false) => {}
     }
     layout();
     view.request_focus();
@@ -832,10 +1020,16 @@ fn close_tab(id: i32) {
     let browser = tab.browser.as_ref().filter(|browser| downloads::active(Some(browser.identifier())) > 0);
     if let Some(browser) = browser {
         // Its downloads need the page; keep it, hidden and empty, until they end.
-        with(|shell| shell.leaving.push((browser.identifier(), tab.view.clone())));
-        tab.view.set_visible(0);
+        with(|shell| shell.leaving.push((browser.identifier(), tab.clone())));
+        if tab.private {
+            tab.view.set_visible(0);
+        }
         if let Some(frame) = browser.main_frame() {
             frame.load_url(Some(&"about:blank".into()));
+        }
+    } else if !tab.private {
+        if let Some(browser) = &tab.browser {
+            close_chrome_tab(browser);
         }
     } else if !tab.asleep {
         // Dropping the last reference to the view closes the page.
@@ -871,8 +1065,16 @@ pub fn download_ended(browser: i32) {
         let index = shell.leaving.iter().position(|(id, _)| *id == browser)?;
         Some((shell.stage.clone(), shell.leaving.remove(index).1))
     });
-    if let Some(Some((root, view))) = left {
-        post_task(ThreadId::UI, Some(&mut RemoveView::new(root, view)));
+    match left {
+        Some(Some((root, tab))) if tab.private => {
+            post_task(ThreadId::UI, Some(&mut RemoveView::new(root, tab.view)));
+        }
+        Some(Some((_, tab))) => {
+            if let Some(browser) = tab.browser {
+                post_task(ThreadId::UI, Some(&mut CloseBrowser::new(browser)));
+            }
+        }
+        _ => {}
     }
 }
 
@@ -968,6 +1170,21 @@ fn run_in(view: Option<BrowserView>, code: &str) {
 fn focus_shell() {
     if let Some(view) = with(|shell| shell.view.clone()) {
         view.request_focus();
+    }
+    // The view of the normal tabs may still be taking the keyboard it was given just before.
+    post_delayed_task(ThreadId::UI, Some(&mut FocusShell::new()), 30);
+}
+
+wrap_task! {
+    struct FocusShell;
+
+    impl Task {
+        fn execute(&self) {
+            let Some((view, chrome)) = with(|shell| (shell.view.clone(), shell.chrome.clone())) else { return };
+            if chrome.has_focus() != 0 && with(|shell| shell.page_hidden()) == Some(true) {
+                view.request_focus();
+            }
+        }
     }
 }
 
@@ -1101,6 +1318,13 @@ fn act(message: &Value) -> Option<()> {
                 // Without any tab, as on the very first start: the start page instead of an empty window.
                 None => open_search("", true, false),
             }
+        }
+        "debugFocus" if std::env::var_os("POTOO_DEBUG").is_some() => {
+            let views = with(|shell| (shell.view.clone(), shell.menu.clone(), shell.chrome.clone(), shell.window.clone()))?;
+            eprintln!(
+                "potoo: Fokus Oberfläche {} Menü {} Tabs {} Fenster aktiv {}",
+                views.0.has_focus(), views.1.has_focus(), views.2.has_focus(), views.3.is_active()
+            );
         }
         "refresh" => render(),
         "theme" => apply_theme(message["dark"].as_bool()?),
@@ -1772,6 +1996,14 @@ wrap_client! {
             Some(ShellDragHandler::new())
         }
 
+        fn command_handler(&self) -> Option<CommandHandler> {
+            Some(ShellCommandHandler::new())
+        }
+
+        fn focus_handler(&self) -> Option<FocusHandler> {
+            Some(ShellFocusHandler::new())
+        }
+
         fn on_process_message_received(
             &self,
             browser: Option<&mut Browser>,
@@ -1844,9 +2076,9 @@ fn doze() {
 
 /// Closes the page of a tab but keeps the tab, as if it came from the last run.
 fn put_to_sleep(id: i32) -> Option<()> {
-    let (old, url, browser, stage) = with(|shell| {
+    let (old, url, browser, stage, private) = with(|shell| {
         let tab = shell.tabs.iter().find(|tab| tab.id == id)?;
-        Some((tab.view.clone(), tab.url.clone(), tab.browser.clone()?, shell.stage.clone()))
+        Some((tab.view.clone(), tab.url.clone(), tab.browser.clone()?, shell.stage.clone(), tab.private))
     })??;
     let number = browser.identifier();
     // Something still going on in it: a download, a video, a question to the user, a sign-in.
@@ -1856,6 +2088,19 @@ fn put_to_sleep(id: i32) -> Option<()> {
         || logins::describe(number).is_some();
     if busy {
         return None;
+    }
+    if !private {
+        with(|shell| {
+            if let Some(tab) = shell.tabs.iter_mut().find(|tab| tab.id == id) {
+                tab.browser = None;
+                tab.asleep = true;
+                tab.back = false;
+                tab.forward = false;
+            }
+        });
+        close_chrome_tab(&browser);
+        render();
+        return Some(());
     }
     let view = create_view(id, &url, false)?;
     with(|shell| {
@@ -1879,8 +2124,6 @@ wrap_task! {
     impl Task {
         fn execute(&self) {
             doze();
-            // An extension may have come since the start.
-            hidden::ensure();
             post_delayed_task(ThreadId::UI, Some(&mut Doze::new()), DOZE_CHECK);
         }
     }
@@ -1930,6 +2173,28 @@ wrap_task! {
 }
 
 wrap_task! {
+    struct CloseBrowser {
+        browser: Browser,
+    }
+
+    impl Task {
+        fn execute(&self) {
+            close_chrome_tab(&self.browser);
+        }
+    }
+}
+
+wrap_task! {
+    struct FlushWanted;
+
+    impl Task {
+        fn execute(&self) {
+            ask_for_chrome_tabs();
+        }
+    }
+}
+
+wrap_task! {
     struct RemoveView {
         root: Panel,
         view: BrowserView,
@@ -1967,7 +2232,22 @@ wrap_life_span_handler! {
         }
 
         fn on_after_created(&self, browser: Option<&mut Browser>) {
+            // The first Chrome-style browser is the first tab of the view of the normal tabs. CEF does
+            // not tell that view's delegate about it.
+            let chrome = browser.as_deref().filter(|browser| browser.host().is_some_and(|host| host.runtime_style() == RuntimeStyle::CHROME));
+            if let Some(chrome) = chrome && ANCHOR.lock().unwrap().is_none() {
+                *ANCHOR.lock().unwrap() = Some(chrome.clone());
+                post_task(ThreadId::UI, Some(&mut FlushWanted::new()));
+            }
+            let chrome_tab = browser.as_deref().filter(|browser| is_chrome_tab(browser)).cloned();
+            if std::env::var_os("POTOO_DEBUG").is_some() && let Some(browser) = browser.as_deref() {
+                let style = browser.host().map(|host| host.runtime_style() == RuntimeStyle::CHROME);
+                eprintln!("potoo: Browser {} erstellt, Chrome {style:?}, Tab {}", browser.identifier(), chrome_tab.is_some());
+            }
             app::browser_opened(browser);
+            if let Some(browser) = chrome_tab {
+                chrome_tab_created(browser);
+            }
         }
 
         // A page closed itself. By default CEF would close the whole window.
@@ -1978,6 +2258,11 @@ wrap_life_span_handler! {
         }
 
         fn on_before_close(&self, browser: Option<&mut Browser>) {
+            // Chromium or an extension closed a normal tab: the tab goes as well.
+            if let Some(id) = tab_of(browser.as_deref()) {
+                with(|shell| shell.tabs.iter_mut().filter(|tab| tab.id == id).for_each(|tab| tab.browser = None));
+                post_task(ThreadId::UI, Some(&mut CloseTab::new(id)));
+            }
             if let Some(browser) = &browser {
                 permissions::forget(browser.identifier());
                 logins::forget(browser.identifier());
@@ -2122,6 +2407,47 @@ wrap_load_handler! {
     }
 }
 
+wrap_command_handler! {
+    struct ShellCommandHandler;
+
+    impl CommandHandler {
+        // Chromium's own commands, from its shortcuts and menus: Potoo has its own for what it offers.
+        fn on_chrome_command(
+            &self,
+            _browser: Option<&mut Browser>,
+            command_id: ::std::os::raw::c_int,
+            _disposition: WindowOpenDisposition,
+        ) -> ::std::os::raw::c_int {
+            let own = OWN_COMMAND.load(std::sync::atomic::Ordering::Relaxed);
+            if !own && std::env::var_os("POTOO_DEBUG").is_some() {
+                eprintln!("potoo: Chromium-Befehl {command_id} gesperrt");
+            }
+            (!own) as _
+        }
+    }
+}
+
+wrap_focus_handler! {
+    struct ShellFocusHandler;
+
+    impl FocusHandler {
+        // CEF focuses a page when it starts to load. For a normal tab that would make it Chromium's
+        // active tab, also when it is meant to stay behind. And a page hidden behind the search box
+        // or the sidebar would take the keys away from it.
+        fn on_set_focus(&self, browser: Option<&mut Browser>, source: FocusSource) -> ::std::os::raw::c_int {
+            if std::env::var_os("POTOO_DEBUG").is_some() {
+                eprintln!("potoo: Fokus für {:?} von {source:?}", browser.as_deref().map(|b| b.identifier()));
+            }
+            let Some(id) = tab_of(browser.as_deref()) else { return 0 };
+            let hidden = with(|shell| shell.active != Some(id) || shell.page_hidden() || shell.menu_open);
+            if std::env::var_os("POTOO_DEBUG").is_some() {
+                eprintln!("potoo: Fokus für Tab {id}, verdeckt {hidden:?}");
+            }
+            (source == FocusSource::NAVIGATION && hidden == Some(true)) as _
+        }
+    }
+}
+
 wrap_find_handler! {
     struct ShellFindHandler;
 
@@ -2254,11 +2580,7 @@ wrap_life_span_handler! {
                 *popups = popups.saturating_sub(1);
                 asked
             };
-            // A tab an extension opened into the hidden window: it becomes a Potoo tab.
-            let in_hidden = hidden::handle().is_some_and(|handle| {
-                browser.host().is_some_and(|host| host.window_handle() as u64 == handle)
-            });
-            if !in_hidden && (asked || loaded.starts_with("https://") || loaded.starts_with("http://")) {
+            if asked || loaded.starts_with("https://") || loaded.starts_with("http://") {
                 SIGN_IN.lock().unwrap().push(browser.identifier());
                 return;
             }

@@ -28,6 +28,39 @@ index 83bbddd59..741b8c09d 100644
    GURL url = url_util::MakeGURL(create_params.url, /*fixup=*/true);
  
    if (!url.is_empty()) {
+diff --git a/libcef/browser/browser_info_manager.cc b/libcef/browser/browser_info_manager.cc
+index 0ad39d1e5..2bdbbcb6c 100644
+--- a/libcef/browser/browser_info_manager.cc
++++ b/libcef/browser/browser_info_manager.cc
+@@ -12,6 +12,9 @@
+ #include "cef/libcef/browser/browser_guest_util.h"
+ #include "cef/libcef/browser/browser_host_base.h"
+ #include "cef/libcef/browser/browser_platform_delegate.h"
++#include "cef/libcef/browser/chrome/browser_util.h"
++#include "cef/libcef/browser/chrome/chrome_browser_host_impl.h"
++#include "chrome/browser/ui/browser.h"
+ #include "cef/libcef/browser/context.h"
+ #include "cef/libcef/browser/thread_util.h"
+ #include "cef/libcef/common/api_version_util.h"
+@@ -222,6 +225,18 @@ bool CefBrowserInfoManager::CanCreateWindow(
+       pending_popup->use_default_browser_creation = true;
+     }
+ 
++    // With --cef-views-tabbed, a popup of a tab in a Views-hosted normal Browser
++    // becomes a tab of that Browser, like in Chrome, instead of a BrowserView of
++    // its own.
++    if (cef::ViewsTabbed() && browser->IsChromeStyle() && browser->HasView()) {
++      auto* chrome_browser =
++          ChromeBrowserHostImpl::FromBaseChecked(browser)->browser();
++      if (chrome_browser &&
++          chrome_browser->GetType() == BrowserWindowInterface::TYPE_NORMAL) {
++        pending_popup->use_default_browser_creation = true;
++      }
++    }
++
+     create_params.popup_with_views_hosted_opener = ShouldCreateViewsHostedPopup(
+         browser, pending_popup->use_default_browser_creation);
+ 
 diff --git a/libcef/browser/chrome/browser_util.h b/libcef/browser/chrome/browser_util.h
 index 6ac43f640..499092514 100644
 --- a/libcef/browser/chrome/browser_util.h
@@ -113,10 +146,20 @@ index d1a4f47e0..da8520a6f 100644
    // Browser::PictureInPictureBrowserSupportsWindowFeature.
    if (static_cast<WindowFeatureController::WindowFeature>(feature) ==
 diff --git a/libcef/browser/chrome/chrome_browser_host_impl.cc b/libcef/browser/chrome/chrome_browser_host_impl.cc
-index 959d90d3d..b82c5dd6c 100644
+index 959d90d3d..9f59b040f 100644
 --- a/libcef/browser/chrome/chrome_browser_host_impl.cc
 +++ b/libcef/browser/chrome/chrome_browser_host_impl.cc
-@@ -420,8 +420,11 @@ Browser* ChromeBrowserHostImpl::CreateBrowser(
+@@ -375,7 +375,8 @@ bool ChromeBrowserHostImpl::Navigate(const content::OpenURLParams& params) {
+     nav_params.source_contents = GetWebContents();
+ 
+     nav_params.tabstrip_add_types = AddTabTypes::ADD_NONE;
+-    if (params.user_gesture) {
++    // With --cef-views-tabbed the embedder decides what is shown and focused.
++    if (params.user_gesture && !cef::ViewsTabbed()) {
+       nav_params.window_action = NavigateParams::WindowAction::kShowWindow;
+     }
+     ::Navigate(&nav_params);
+@@ -420,8 +421,11 @@ Browser* ChromeBrowserHostImpl::CreateBrowser(
    ChromeBrowserView* chrome_browser_view = nullptr;
    if (params.browser_view) {
      if (chrome_params.type == BrowserWindowInterface::TYPE_NORMAL) {
