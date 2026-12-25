@@ -27,7 +27,7 @@ say() { echo "=== $(date '+%d.%m. %H:%M') $*" | tee -a "$log"; }
 box() { distrobox enter cefbau -- "$@" >> "$log" 2>&1; }
 # Applies a patch once: if it is already in, nothing happens.
 apply() {
-    (cd "$1" && { patch -p1 -R -s -f --dry-run < "$2" > /dev/null || patch -p1 -N < "$2"; }) >> "$log" 2>&1
+    box bash -c "cd '$1' && { patch -p1 -R -s -f --dry-run < '$2' > /dev/null || patch -p1 -N < '$2'; }"
 }
 automate() {
     box env GN_DEFINES="is_official_build=true use_sysroot=true symbol_level=0 proprietary_codecs=true ffmpeg_branding=Chrome is_component_ffmpeg=true chrome_pgo_phase=0" \
