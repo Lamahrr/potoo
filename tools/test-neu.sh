@@ -24,7 +24,9 @@ with sqlite3.connect(sys.argv[1] + '/Login Data') as db:
 END
     fi
     distrobox enter browserdev -- sh -c "Xvfb $display -screen 0 1280x820x24 >/dev/null 2>&1 & echo \$! > $log.pid; DISPLAY=$display openbox >/dev/null 2>&1 & wait" & screen=$!
-    sleep 2
+    # Several screens starting at once can take longer than a moment.
+    for _ in $(seq 100); do [ -S "/tmp/.X11-unix/X${display#:}" ] && break; sleep .2; done
+    sleep 1
     # Stands in for the programs of the system and writes down what it should open.
     mkdir -p "$data/bin"; printf '#!/bin/sh\necho "$1" >> "%s/opened"\n' "$data" > "$data/bin/xdg-open"; chmod +x "$data/bin/xdg-open"
     local bus bus_pid notes; exec {bus_out}< <(exec dbus-daemon --config-file=tools/stiller-bus.conf --nofork --print-address=1); bus_pid=$!

@@ -62,10 +62,10 @@ index 0ad39d1e5..c1bcd37d1 100644
  }
  
 diff --git a/libcef/browser/chrome/browser_util.h b/libcef/browser/chrome/browser_util.h
-index 6ac43f640..499092514 100644
+index 6ac43f640..940cc55c3 100644
 --- a/libcef/browser/chrome/browser_util.h
 +++ b/libcef/browser/chrome/browser_util.h
-@@ -7,10 +7,21 @@
+@@ -7,10 +7,25 @@
  #pragma once
  
  #include "base/check.h"
@@ -83,6 +83,10 @@ index 6ac43f640..499092514 100644
 +      base::CommandLine::ForCurrentProcess()->HasSwitch("cef-views-tabbed");
 +  return tabbed;
 +}
++
++// Potoo: Chrome command for CefBrowserHost::ExecuteChromeCommand that puts the
++// browser's tab to sleep (discards it). Chrome's own commands are positive.
++inline constexpr int kPotooDiscardTab = -20559;
 +
  // BrowserWindowInterface is always implemented by Browser on desktop
  // platforms. These helpers provide a safe checked downcast.
@@ -146,10 +150,39 @@ index d1a4f47e0..da8520a6f 100644
    // Browser::PictureInPictureBrowserSupportsWindowFeature.
    if (static_cast<WindowFeatureController::WindowFeature>(feature) ==
 diff --git a/libcef/browser/chrome/chrome_browser_host_impl.cc b/libcef/browser/chrome/chrome_browser_host_impl.cc
-index 959d90d3d..9f59b040f 100644
+index 959d90d3d..aa161afe7 100644
 --- a/libcef/browser/chrome/chrome_browser_host_impl.cc
 +++ b/libcef/browser/chrome/chrome_browser_host_impl.cc
-@@ -375,7 +375,8 @@ bool ChromeBrowserHostImpl::Navigate(const content::OpenURLParams& params) {
+@@ -9,6 +9,8 @@
+ #include "cef/libcef/browser/browser_platform_delegate.h"
+ #include "cef/libcef/browser/chrome/browser_platform_delegate_chrome.h"
+ #include "cef/libcef/browser/chrome/browser_util.h"
++#include "chrome/browser/resource_coordinator/lifecycle_unit_state.mojom.h"
++#include "chrome/browser/resource_coordinator/tab_lifecycle_unit_external.h"
+ #include "cef/libcef/browser/chrome/views/chrome_browser_view.h"
+ #include "cef/libcef/browser/chrome/views/chrome_browser_widget.h"
+ #include "cef/libcef/browser/thread_util.h"
+@@ -334,6 +336,19 @@ void ChromeBrowserHostImpl::ExecuteChromeCommand(
+     return;
+   }
+ 
++  // Potoo: puts this tab to sleep as Chrome does (chrome.tabs.discard). Its
++  // page ends, the tab and its history stay, and it loads again when shown.
++  if (cef::ViewsTabbed() && command_id == cef::kPotooDiscardTab) {
++    if (auto* unit =
++            resource_coordinator::TabLifecycleUnitExternal::FromWebContents(
++                GetWebContents())) {
++      unit->DiscardTab(
++          ::mojom::LifecycleUnitDiscardReason::PROACTIVE,
++          /*memory_footprint_estimate=*/0);
++    }
++    return;
++  }
++
+   if (browser_) {
+     chrome::ExecuteCommandWithDisposition(
+         browser_, command_id, static_cast<WindowOpenDisposition>(disposition));
+@@ -375,7 +390,8 @@ bool ChromeBrowserHostImpl::Navigate(const content::OpenURLParams& params) {
      nav_params.source_contents = GetWebContents();
  
      nav_params.tabstrip_add_types = AddTabTypes::ADD_NONE;
@@ -159,7 +192,7 @@ index 959d90d3d..9f59b040f 100644
        nav_params.window_action = NavigateParams::WindowAction::kShowWindow;
      }
      ::Navigate(&nav_params);
-@@ -420,8 +421,11 @@ Browser* ChromeBrowserHostImpl::CreateBrowser(
+@@ -420,8 +436,11 @@ Browser* ChromeBrowserHostImpl::CreateBrowser(
    ChromeBrowserView* chrome_browser_view = nullptr;
    if (params.browser_view) {
      if (chrome_params.type == BrowserWindowInterface::TYPE_NORMAL) {

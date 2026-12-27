@@ -66,6 +66,8 @@ enum Wanted {
 /// Chromium's command for a new tab.
 const IDC_NEW_TAB: i32 = 34014;
 const IDC_PRINT: i32 = 35003;
+/// Our patched CEF: puts the tab of that browser to sleep as Chrome does (tools/cef-patches).
+const POTOO_DISCARD_TAB: i32 = -20559;
 /// Set while Potoo itself runs a command of Chromium; see `ShellCommandHandler`.
 static OWN_COMMAND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -993,16 +995,19 @@ fn select(id: i32) {
         let tab = shell.tabs.iter_mut().find(|tab| tab.id == id)?;
         let wakes = std::mem::take(&mut tab.asleep);
         tab.loading |= wakes;
+        // Restored after a start, it has no tab in Chromium yet. Put to sleep by Chromium, it has.
+        let has_page = tab.browser.is_some();
         let (view, private) = (tab.view.clone(), tab.private);
         shell.active = Some(id);
         shell.covered = false;
-        Some((view, private, wakes, shell.stage.clone()))
+        Some((view, private, wakes && !has_page, shell.stage.clone()))
     });
-    let Some(Some((view, private, wakes, stage))) = view else { return };
-    match (private, wakes) {
+    let Some(Some((view, private, needs_page, stage))) = view else { return };
+    match (private, needs_page) {
         // Its page starts to load with this.
         (true, true) => stage.add_child_view(Some(&mut View::from(&view))),
         (false, true) => want_chrome_tab(Wanted::Wake(id)),
+        // Chromium loads a tab it put to sleep when it shows it.
         (false, false) => show_active_chrome_tab(),
         (true, false) => {}
     }
@@ -2134,15 +2139,14 @@ fn put_to_sleep(id: i32) -> Option<()> {
         return None;
     }
     if !private {
+        // Chromium ends its page but keeps the tab, so extensions still see it, and loads it again
+        // when it is shown.
         with(|shell| {
             if let Some(tab) = shell.tabs.iter_mut().find(|tab| tab.id == id) {
-                tab.browser = None;
                 tab.asleep = true;
-                tab.back = false;
-                tab.forward = false;
             }
         });
-        close_chrome_tab(&browser);
+        browser.host()?.execute_chrome_command(POTOO_DISCARD_TAB, WindowOpenDisposition::CURRENT_TAB);
         render();
         return Some(());
     }

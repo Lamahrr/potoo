@@ -45,6 +45,10 @@ wrap_app! {
                 let off = state::switch(command_line, "disable-features");
                 let off = if off.is_empty() { "FedCm".to_owned() } else { format!("{off},FedCm") };
                 command_line.append_switch_with_value(Some(&"disable-features".into()), Some(&off.as_str().into()));
+                // Sleeping tabs keep their page object in Chromium, so CEF's browser for them stays.
+                let on = state::switch(command_line, "enable-features");
+                let on = if on.is_empty() { "WebContentsDiscard".to_owned() } else { format!("{on},WebContentsDiscard") };
+                command_line.append_switch_with_value(Some(&"enable-features".into()), Some(&on.as_str().into()));
                 // Our patched CEF: normal tabs are real Chrome tabs in our window (tools/cef-patches).
                 command_line.append_switch(Some(&"cef-views-tabbed".into()));
             }
