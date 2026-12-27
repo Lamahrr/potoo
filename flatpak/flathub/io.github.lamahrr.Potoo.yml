@@ -177,6 +177,7 @@ modules:
           - dist
           - dist-old
           - dist-next
+          - dist-tabs
           - vendor
           - versions
       - cargo-sources.json
