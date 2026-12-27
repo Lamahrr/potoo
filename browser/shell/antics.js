@@ -19,6 +19,8 @@ const WORDS = [
         front: '<g class="shades"><path d="M140 58L92 52" stroke="#0f0b1c" stroke-width="8" stroke-linecap="round"/><path d="M130 43H200Q206 100 167 101Q132 100 130 43Z" fill="#0f0b1c" stroke="#8f7fc4" stroke-width="3"/><path d="M146 60l12 24M158 59l7 14" stroke="#fff" stroke-opacity=".5" stroke-width="4" stroke-linecap="round"/></g>' },
     { name: 'Weihnachtsmütze', label: T('Weihnachtsmütze', 'Santa hat'), word: T('weihnachten', 'christmas'), match: /weihnacht|christmas|nikolaus|\bxmas/i, says: T(['Ho ho hu-huuu.', 'Ich wünsch mir Motten.'], ['Ho ho hoo-hoooo.', 'I’m wishing for moths.']),
         front: '<g><path d="M108 46C104 4 138-30 92-46C62-52 50-28 46-10C70-22 84-14 88 8C90 24 92 36 96 50L182 34C170 2 140-30 100-46Z" fill="#e0405a"/><path d="M100 48Q140 24 182 34" stroke="#fff" stroke-width="18" stroke-linecap="round" fill="none"/><circle cx="46" cy="-4" r="14" fill="#fff"/></g>' },
+    { name: 'Ruf', label: T('Ruf', 'Call'), word: 'potoo', match: /\bpotoos?\b(?![.-])|tagschl(ä|ae)fer/i, says: T(['Huuuu … huu … hu.', 'Das war ich. Schön traurig, oder?'], ['Hooooo … hoo … ho.', 'That was me. Beautifully sad, right?']), call: true,
+        front: '<g class="hoots" fill="#f3edff" font-weight="800" font-style="italic"><text x="214" y="34" font-size="30">huu</text><text x="246" y="-4" font-size="24">huu</text><text x="270" y="-36" font-size="18">hu</text></g>' },
     { name: 'Katze', label: T('Katze', 'Cat'), word: T('katze', 'cat'), match: /katze|\bcats?\b/i, says: T(['KATZE?! WO?!', 'Das ist nicht witzig.'], ['CAT?! WHERE?!', 'That’s not funny.']), scared: true },
 ];
 

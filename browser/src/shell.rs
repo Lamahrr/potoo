@@ -1420,7 +1420,7 @@ fn act(message: &Value) -> Option<()> {
             // Only once, and only in a profile of its own: not for the old interface's.
             let welcome = (!state::data_dir().join(WELCOMED).exists()).then(|| json!({ "sources": bookmarks::sources() }));
             let born = state::born(message["day"].as_str()?);
-            run(&format!("shell.start({}, {today}, {pages}, {week}, {}, {})", state::total_blocked(), json!(welcome), json!(born)));
+            run(&format!("shell.start({}, {today}, {pages}, {week}, {}, {}, {})", state::total_blocked(), json!(welcome), json!(born), state::keepsakes()));
         }
         "welcomed" => {
             if let Err(error) = std::fs::write(state::data_dir().join(WELCOMED), "") {
@@ -1430,6 +1430,7 @@ fn act(message: &Value) -> Option<()> {
         "importAll" => run(&format!("shell.welcomeImported({})", json!(bookmarks::import_all()))),
         "checkDefault" => in_background(|| format!("shell.isDefault({})", is_default())),
         "toldWeek" => state::told_week(),
+        "keepsake" => state::keep(message["name"].as_str()?, &message["value"]),
         // For the tests: without waiting half an hour
         "sleepTab" => put_to_sleep(id)?,
         // Counting starts with the first look at a new day.
@@ -2729,6 +2730,7 @@ wrap_scheme_handler_factory! {
                 "" | "menu" => ("text/html", include_str!("../shell/index.html")),
                 "shell.css" => ("text/css", include_str!("../shell/shell.css")),
                 "antics.js" => ("text/javascript", include_str!("../shell/antics.js")),
+                "eggs.js" => ("text/javascript", include_str!("../shell/eggs.js")),
                 "lang.js" => ("text/javascript", include_str!("../shell/lang.js")),
                 "bird.js" => ("text/javascript", include_str!("../shell/bird.js")),
                 "shell.js" => ("text/javascript", include_str!("../shell/shell.js")),

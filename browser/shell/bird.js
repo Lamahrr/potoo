@@ -27,6 +27,10 @@ document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style=
 // Twigs and leaves for the disguise, and the sign for too many tabs.
 const TWIGS = '<path d="M96 60C76 44 70 22 74 4M74 24L54 12M164 182C196 186 222 170 232 154M206 176l22 4" fill="none" stroke="#8a6a55" stroke-width="8" stroke-linecap="round"/><path d="M74 4q-20-4-22-24q22 2 22 24M54 12q-18 6-28-8q16-10 28 8M232 154q-4-20 14-30q8 20-14 30" fill="#7fbf8a"/>';
 const SIGN = '<path d="M6 30V206" stroke="#8d6650" stroke-width="9" stroke-linecap="round"/><g transform="rotate(-7 6 30)"><rect x="-52" y="0" width="116" height="54" rx="8" fill="#f3edff"/><text x="6" y="38" text-anchor="middle" font-size="32" font-weight="900" fill="#d9304f">HILFE</text></g>';
+// New Year's Eve: a hat; at midnight a wing over the eyes; and the medal for the beaten ad boss.
+const HAT = '<path d="M104 46L132-48L182 34Z" fill="#ffd166"/><path d="M116 10L166 10M125-20L148-20" stroke="#ff6f91" stroke-width="9"/><path d="M102 46Q142 30 184 34" stroke="#a78bfa" stroke-width="8" fill="none" stroke-linecap="round"/><circle cx="132" cy="-50" r="11" fill="#ff6f91"/><path d="M132-60q-14-22 4-34M132-60q16-18 32-8" stroke="#7ee0ff" stroke-width="4" fill="none" stroke-linecap="round"/>';
+const COVER = '<path d="M70 168C76 112 120 56 196 44C222 42 236 56 226 74C214 96 188 104 160 112C126 122 100 140 86 176Z" fill="url(#wing)"/><path d="M110 132C132 100 162 80 200 70M98 150C118 124 142 108 170 98" fill="none" stroke="#a78bfa" stroke-width="5" stroke-linecap="round"/>';
+const MEDAL = '<path d="M150 118l-10 30h14l8-22zM170 118l10 30h-14l-8-22z" fill="#ff6f91"/><circle cx="160" cy="158" r="15" fill="#ffcf4a" stroke="#d99a1e" stroke-width="3"/><path d="M160 149l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6-4.5-4 6-1z" fill="#d99a1e"/>';
 const part = (code, className) => {
     const holder = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     holder.setAttribute('class', className);
@@ -53,8 +57,9 @@ const bird = (() => {
     perch.append(animal);
     animal.querySelector('.body').append(part(TWIGS, 'twigs'));
     animal.prepend(part(SIGN, 'sign'));
+    animal.querySelector('.body').append(part(MEDAL, 'medal'), part(HAT, 'hat'), part(COVER, 'cover'));
     const pupil = animal.querySelector('.pupil');
-    let mood = 'awake', nap, quiet, hidden = true, total = 0, today = 0, length = 0, tabs = 0, worn = null, lively = true, still = 0, week = null;
+    let decorated = false, mood = 'awake', nap, quiet, hidden = true, total = 0, today = 0, length = 0, tabs = 0, worn = null, lively = true, still = 0, week = null;
     const pen = document.createElement('canvas').getContext('2d');
     const pick = list => list[Math.floor(Math.random() * list.length)];
     const day = () => { const hour = new Date().getHours(); return hour >= 8 && hour < 17; };
@@ -78,6 +83,14 @@ const bird = (() => {
         autumn: ['The leaves are falling. I’m staying put.', 'Autumn. Branches like me are in fashion.'],
         eve: ['It’s about to go bang. I’m staying up, as always.', 'Last night of the year. I’m wide awake.', 'Fireworks! Better than moths. Almost.'],
         newYear: ['Happy New Year! I didn’t miss a thing.', 'Happy New Year! Same branch, new year.'],
+        hangover: ['Too much bubbly. Well, dew.', 'Not so loud. Please.', 'I did nothing last night. I think.', 'Happy New Year … ouch.', 'Who turned the sun up so bright?'],
+        cower: ['Tell me when it’s over.', 'TOO LOUD!', 'I’m not here.'],
+        peek: ['Is it over? … Happy New Year!', 'Phew. Happy New Year. Same branch, new year.'],
+        boss: ['That one’s huge. Help me!', 'Click it! I’ll peck!'],
+        bossHit: ['Take that!', 'Peck!', 'It wobbles!', 'Keep going!'],
+        bossShield: ['Pop-ups first!', 'It’s hiding behind pop-ups!'],
+        bossWon: ['The biggest ad of my life. Delicious.', 'Beaten! I’ll keep the medal.'],
+        bossFled: ['Fine. Next time.', 'It’ll be back. Ads always are.'],
     } : {
         night: ['Endlich dunkel. Wo geht’s hin?', 'Beste Zeit des Tages.', 'Ich bin wach. Du auch, wie ich merke.', 'Die Nacht gehört uns.'],
         evening: ['Guten Abend. Ich komm gerade erst in Fahrt.', 'Feierabend. Für dich. Ich fang jetzt an.', 'Na, was schauen wir heute?'],
@@ -96,11 +109,20 @@ const bird = (() => {
         autumn: ['Die Blätter fallen. Ich bleib dran.', 'Herbst. Äste wie ich sind jetzt Mode.'],
         eve: ['Gleich knallt’s. Ich bleib wach, wie immer.', 'Letzte Nacht des Jahres. Ich bin hellwach.', 'Feuerwerk! Besser als Motten. Fast.'],
         newYear: ['Frohes neues Jahr! Ich hab nichts verpasst.', 'Frohes Neues! Gleicher Ast, neues Jahr.'],
+        hangover: ['Zu viel Sekt. Also … Tau.', 'Nicht so laut. Bitte.', 'Ich hab gestern nichts gemacht. Glaub ich.', 'Frohes Neues … aua.', 'Wer hat die Sonne so hell gedreht?'],
+        cower: ['Sagt mir, wenn’s vorbei ist.', 'ZU LAUT!', 'Ich bin nicht da.'],
+        peek: ['Ist es vorbei? … Frohes Neues!', 'Puh. Frohes Neues. Gleicher Ast, neues Jahr.'],
+        boss: ['Der ist ja riesig. Hilf mir!', 'Klick drauf! Ich pick mit!'],
+        bossHit: ['Nimm das!', 'Pick!', 'Er wackelt!', 'Weiter!'],
+        bossShield: ['Erst die Pop-ups!', 'Er versteckt sich hinter Pop-ups!'],
+        bossWon: ['Die größte Werbung meines Lebens. Lecker.', 'Besiegt! Die Medaille behalt ich.'],
+        bossFled: ['Na gut. Nächstes Mal.', 'Der kommt wieder. Werbung kommt immer wieder.'],
     };
     const ate = (n, site, last) => (last ? T(`Rückblick auf letzte Woche: ${n.toLocaleString(LOCALE)} Anzeigen gefressen.`, `Last week in review: ${n.toLocaleString(LOCALE)} ads eaten.`)
         : T(`Diese Woche schon ${n.toLocaleString(LOCALE)} Anzeigen gefressen.`, `${n.toLocaleString(LOCALE)} ads eaten this week so far.`))
         + (site ? ' ' + T(`Am leckersten: ${site}.`, `Tastiest: ${site}.`) : '');
     function seasonal() {
+        if (holiday() === 'hangover') return pick(LINES.hangover);
         const kind = season.which();
         if (kind === 'newyear') return pick(new Date().getMonth() === 11 ? LINES.eve : LINES.newYear);
         return Math.random() < .2 ? pick(LINES[kind]) : null;
@@ -149,7 +171,7 @@ const bird = (() => {
     }
     // Left alone, it slowly turns into a branch.
     function rest() {
-        if (hidden || mood === 'hiding' || worn) return;
+        if (hidden || mood === 'hiding' || worn || newYear.shown || boss.fighting || animal.classList.contains('cowering')) return;
         if (!lively) return set('asleep');
         set('branch');
         say(pick(LINES.camouflage));
@@ -174,6 +196,7 @@ const bird = (() => {
         if (next.behind) body.prepend(part(next.behind, 'prop'));
         if (next.front) body.append(part(next.front, 'prop'));
         if (next.scared) startle(next.says); else say(pick(next.says));
+        if (next.call) call();
     }
     // Where it sits: above the last letter, and as low as the bough hangs there.
     function sit(walk) {
@@ -192,7 +215,21 @@ const bird = (() => {
         setTimeout(() => { animal.classList.remove('gulp'); say(pick(LINES.fed), 4000); }, 620);
         setTimeout(() => moth?.classList.remove('caught'), 6000);
     }
-    perch.addEventListener('click', gulp);
+    // Head back, beak open, and its sad call.
+    function call() {
+        set('awake');
+        animal.classList.remove('calling');
+        void animal.getBoundingClientRect();
+        animal.classList.add('calling');
+        hoot();
+        setTimeout(() => animal.classList.remove('calling'), 3900);
+    }
+    // Hat, crooked hat or nothing, from the date.
+    function dress(kind) {
+        animal.classList.toggle('festive', kind === 'eve' || kind === 'night' || kind === 'hangover');
+        animal.classList.toggle('hungover', kind === 'hangover');
+    }
+    perch.addEventListener('click', () => { if (!animal.classList.contains('cowering')) gulp(); });
     scene.addEventListener('mousemove', event => { lookAt(pupil, event.clientX, event.clientY); if ((event.movementX || event.movementY) && Date.now() > still) stir(); });
     setInterval(() => {
         if (hidden || mood !== 'awake') return;
@@ -202,7 +239,12 @@ const bird = (() => {
 
     return {
         // The start page appears.
-        arrive(secret, { eaten = total, eatenToday = today, open = tabs, antics = lively, review = null, born = null } = {}) {
+        arrive(secret, { eaten = total, eatenToday = today, open = tabs, antics = lively, review = null, born = null, medal = decorated } = {}) {
+            clearTimeout(nap);
+            decorated = medal;
+            animal.classList.toggle('decorated', decorated && !secret);
+            animal.classList.remove('cowering', 'calling');
+            dress(antics && !secret ? holiday() : null);
             total = eaten;
             week = review;
             today = eatenToday;
@@ -218,7 +260,7 @@ const bird = (() => {
             length = 0;
             sit(0);
             animal.classList.remove('peck', 'oops');
-            set(secret ? 'hiding' : day() && tabs < 20 ? 'asleep' : 'awake');
+            set(secret ? 'hiding' : day() && tabs < 20 && !animal.classList.contains('hungover') ? 'asleep' : 'awake');
             pupil.style.transform = '';
             clearTimeout(quiet);
             say(secret ? pick(LINES.secret) : greeting());
@@ -241,8 +283,27 @@ const bird = (() => {
         camouflage() { clearTimeout(nap); still = Date.now() + 2500; animal.classList.add('quick'); rest(); setTimeout(() => animal.classList.remove('quick'), 2500); },
         full() { set('awake'); say(full()); },
         get words() { return worn?.name; },
+        say(lines, ms) { set('awake'); clearTimeout(nap); say(pick(LINES[lines]), ms); },
+        dress(kind) { set('awake'); clearTimeout(nap); dress(kind); if (kind === 'hangover') say(pick(LINES.hangover), 8000); },
+        // Midnight: hides behind a wing until the bangs are over.
+        cower(on) {
+            if (on === animal.classList.contains('cowering')) return;
+            set('awake');
+            clearTimeout(nap);
+            animal.classList.toggle('cowering', on);
+            if (on) say(pick(LINES.cower)); else say(pick(LINES.peek), 9000);
+        },
+        decorate(keep) { if (keep) decorated = true; animal.classList.add('decorated'); },
+        attack() {
+            if (animal.classList.contains('gulp')) return;
+            set('awake');
+            clearTimeout(nap);
+            animal.classList.add('gulp');
+            setTimeout(() => animal.classList.remove('gulp'), 260);
+        },
+        get beak() { return animal.querySelector('.beak').getBoundingClientRect(); },
         get mood() { return mood; },
-        leave() { hidden = true; wear(null); clearTimeout(nap); clearTimeout(quiet); },
+        leave() { hidden = true; wear(null); clearTimeout(nap); clearTimeout(quiet); animal.classList.remove('cowering'); boss.stop(); newYear.leave(); },
         // Reads along while the user types, like someone looking over a shoulder. It stays in the room.
         read(field) {
             stir();
@@ -262,6 +323,14 @@ const bird = (() => {
         },
     };
 })();
+
+// New Year's Eve from six, the night after it, and the morning after that.
+function holiday(now = new Date()) {
+    const month = now.getMonth(), date = now.getDate(), hour = now.getHours();
+    if (month === 11 && date === 31 && hour >= 18) return 'eve';
+    if (month === 0 && date === 1) return hour < 3 ? 'night' : hour < 18 ? 'hangover' : null;
+    return null;
+}
 
 // Moon or sun, where it stands at this hour.
 function moveSky() {
@@ -327,5 +396,11 @@ const season = (() => {
         if ((month === 11 && date === 31 && hour >= 18) || (month === 0 && date === 1 && hour < 3)) return 'newyear';
         return month === 11 || month < 2 ? 'winter' : month < 5 ? 'spring' : month < 8 ? 'summer' : 'autumn';
     }
-    return { which, show, update: on => show(on ? which() : null) };
+    // Midnight: many more at once.
+    let fast = null;
+    function finale(on) {
+        clearInterval(fast);
+        if (on && !matchMedia('(prefers-reduced-motion: reduce)').matches) fast = setInterval(() => { burst(); burst(); if (Math.random() < .5) burst(); }, 280);
+    }
+    return { which, show, finale, update: on => show(on ? which() : null) };
 })();

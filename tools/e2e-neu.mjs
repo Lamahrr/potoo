@@ -647,8 +647,44 @@ await test('left alone it becomes a branch, the mouse catches it', async () => {
     key('ctrl+t'); await sleep(500); await shell('bird.camouflage(); 0'); equal(await shell('bird.mood'), 'branch'); await sleep(2700); picture('44-tarnung');
     mouse('mousemove', 500, 600); mouse('mousemove', 540, 620); await sleep(200); equal(await shell('bird.mood'), 'awake'); key('Escape'); await sleep(300);
 });
+await test('typing potoo makes it call, a potoo- address does not', async () => {
+    key('ctrl+t'); await sleep(500); type('potoo'); await sleep(300);
+    equal(await shell(`bird.words + ' ' + document.querySelector('#perch .bird').classList.contains('calling')`), 'Ruf true');
+    await shell(`$('query').value = ''; $('query').dispatchEvent(new Event('input')); 0`); type('potoo-test.example'); await sleep(250); equal(await shell('bird.words'), undefined);
+    key('Escape'); await sleep(300);
+});
+await test('New Year: counting down, at midnight behind the wing, the morning after', async () => {
+    equal(await shell(`[new Date(2026, 11, 31, 17), new Date(2026, 11, 31, 23, 59), new Date(2027, 0, 1, 1), new Date(2027, 0, 1, 11), new Date(2027, 0, 1, 19)].map(d => holiday(d)).join()`), ',eve,night,hangover,');
+    key('ctrl+t'); await sleep(500); await shell('newYear.rehearse(); 0'); await sleep(400);
+    if (!/^([7-9]|10)$/.test(await shell(`$('countdown').textContent`))) throw new Error('no countdown: ' + await shell(`$('countdown').textContent`));
+    await until('midnight', () => shell(`document.querySelector('#perch .bird').classList.contains('cowering')`), 13000); picture('47-mitternacht');
+    if (!/Jahr \d{4}!/.test(await shell(`$('countdown').textContent`))) throw new Error('no wishes');
+    await until('over', async () => !(await shell(`document.querySelector('#perch .bird').classList.contains('cowering')`)), 17000); equal(await shell(`$('countdown').hidden`), true);
+    await shell(`bird.dress('hangover'); 0`); equal(await shell(`document.querySelector('#perch .bird').classList.contains('hungover')`), true);
+    key('Escape'); await sleep(300);
+});
+await test('the ad boss comes at 10,000 ads, once, and the medal stays', async () => {
+    key('ctrl+t'); await sleep(500); await until('start page', () => shell(`!!$('says').textContent`), 4000); await sleep(1500);
+    await shell(`shell.start(9999, 0, [], { eaten: 0 }, null, '2026-01-01', { boss: false, flight: 0 }); 0`); equal(await shell('boss.fighting'), false);
+    await shell(`shell.start(10000, 0, [], { eaten: 0 }, null, '2026-01-01', { boss: false, flight: 0 }); 0`); equal(await shell('boss.fighting'), true); picture('48-boss');
+    await shell(`new Promise(done => { const t = setInterval(() => { if (!boss.fighting) { clearInterval(t); return done(); } const pop = document.querySelector('#boss .pop'); if (pop) pop.click(); else document.querySelector('#boss .mega')?.click(); }, 100); })`);
+    await until('kept', () => fs.existsSync(`${data}/potoo-browser-neu/keepsakes.json`) && JSON.parse(fs.readFileSync(`${data}/potoo-browser-neu/keepsakes.json`, 'utf8')).boss === true, 10000);
+    key('Escape'); await sleep(300); key('ctrl+t'); await sleep(800);
+    equal(await shell(`boss.fighting + ' ' + document.querySelector('#perch .bird').classList.contains('decorated')`), 'false true');
+    key('Escape'); await sleep(300);
+});
+await test('the secret keys start the night flight, a record is kept', async () => {
+    key('ctrl+t'); await sleep(500); for (const name of ['Up', 'Up', 'Down', 'Down', 'Left', 'Right', 'Left', 'Right', 'b', 'a']) key(name);
+    await sleep(400); equal(await shell(`game.shown + ' ' + $('query').value`), 'true ');
+    key('Return'); await sleep(2500); picture('49-nachtflug');
+    if (!(await shell('game.play.time > 1.5'))) throw new Error('not flying');
+    await shell('game.play.lives = 3; game.play.safe = 9; game.play.time = 99.9; 0'); await sleep(400); equal(await shell('game.play.over'), 'won');
+    await sleep(300); if (!(JSON.parse(fs.readFileSync(`${data}/potoo-browser-neu/keepsakes.json`, 'utf8')).flight >= 25)) throw new Error('no record');
+    key('Escape'); await sleep(400); equal(await shell(`game.shown + ' ' + $('palette').hidden`), 'false false');
+    key('Escape'); await sleep(300);
+});
 await test('every button in the settings, and back again', async () => {
-    key('ctrl+comma'); await has('.tricks button'); const names = JSON.parse(await shell(`JSON.stringify(TRICKS.map(t => t[0]))`)); equal(names.length, 24);
+    key('ctrl+comma'); await has('.tricks button'); const names = JSON.parse(await shell(`JSON.stringify(TRICKS.map(t => t[0]))`)); equal(names.length, 28);
     const tabsBefore = (await state()).tabs.length;
     for (const name of names) {
         await trick(name); await sleep(450);

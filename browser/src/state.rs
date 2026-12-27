@@ -273,6 +273,29 @@ pub fn week(name: &str) -> serde_json::Value {
 }
 
 /// The bird has told about the last week.
+/// What the bird keeps from its antics: the beaten ad boss and the best night flight.
+pub fn keepsakes() -> serde_json::Value {
+    let saved = fs::read(data_dir().join("keepsakes.json")).unwrap_or_default();
+    let saved: serde_json::Value = serde_json::from_slice(&saved).unwrap_or_default();
+    serde_json::json!({ "boss": saved["boss"] == true, "flight": saved["flight"].as_u64().unwrap_or(0) })
+}
+
+/// Notes the beaten boss, or a night flight if it is the best yet.
+pub fn keep(name: &str, value: &serde_json::Value) {
+    let mut kept = keepsakes();
+    match name {
+        "boss" => kept["boss"] = serde_json::json!(true),
+        "flight" => match value.as_u64() {
+            Some(score) if score > kept["flight"].as_u64().unwrap_or(0) && score < 1_000_000 => kept["flight"] = serde_json::json!(score),
+            _ => return,
+        },
+        _ => return,
+    }
+    if let Err(error) = fs::write(data_dir().join("keepsakes.json"), kept.to_string()) {
+        eprintln!("potoo: cannot save keepsakes.json: {error}");
+    }
+}
+
 pub fn told_week() {
     let mut week = WEEK.lock().unwrap();
     week.last = None;

@@ -175,11 +175,13 @@ const shell = globalThis.shell = {
     },
     exported(path, good) { $('note').textContent = good ? T(`Gespeichert als ${path}. Nicht verschlüsselt, also danach löschen.`, `Saved as ${path}. Not encrypted, so delete it afterwards.`) : T('Das hat nicht geklappt.', 'That did not work.'); },
     settings(data) { if (view === 'settings') renderSettings(data); },
-    start(total, eatenToday, pages, week, welcome, born) {
+    start(total, eatenToday, pages, week, welcome, born, kept = {}) {
         if (!$('palette').classList.contains('scene') || secret || demo || flight.running) return;
         weekSeen = { eaten: week.eaten, site: week.site, ...week.last };
-        bird.arrive(false, { eaten: total, eatenToday, open: state.tabs.length, antics: state.antics, review: welcome ? null : week, born });
+        game.best = kept.flight ?? 0;
+        bird.arrive(false, { eaten: total, eatenToday, open: state.tabs.length, antics: state.antics, review: welcome ? null : week, born, medal: !!kept.boss });
         if (welcome) { greet(welcome); return; }
+        if (state.antics && total >= 10_000 && kept.boss === false) boss.start(false);
         $('eggs').replaceChildren(...pages.map(page => {
             const egg = make('button', '', { title: page.url }), shell = make('i', ''), letter = make('b', page.site[0].toUpperCase());
             shell.append(letter);
@@ -628,6 +630,7 @@ function stage(open) {
 }
 function endDemo() {
     demo = false;
+    game.close();
     season.update(state.antics && !secret);
     dark.hide();
     bird.leave();
@@ -658,7 +661,7 @@ const TRICKS = [
         brood(row, true);
         setTimeout(() => { brood(row, false); brooding = null; }, 3000);
     }],
-    [T('Abflug', 'Take off'), () => { stage(1); typeOut('potoo', () => pick({ title: 'potoo' })); }],
+    [T('Abflug', 'Take off'), () => { stage(1); const words = T('motten', 'moths'); typeOut(words, () => pick({ title: words })); }],
     [T('Tarnung', 'Disguise'), () => { stage(1); setTimeout(() => { if (demo) bird.camouflage(); }, 900); }],
     [T('24 Tabs', '24 tabs'), () => stage(24)],
     [T('43 Tabs', '43 tabs'), () => stage(43)],
@@ -671,8 +674,12 @@ const TRICKS = [
     ...WORDS.map(entry => [entry.label, () => { stage(1); typeOut(entry.word); }]),
     [T('Geburtstag', 'Birthday'), () => { stage(1); bird.birthday(1); }],
     [T('Wochenrückblick', 'Week in review'), () => { stage(1); bird.review(weekSeen?.eaten ? weekSeen : { eaten: 1240, site: 'youtube.com' }); }],
-    ...[[T('Schnee', 'Snow'), 'winter'], [T('Blüten', 'Blossoms'), 'spring'], [T('Glühwürmchen', 'Fireflies'), 'summer'], [T('Herbstlaub', 'Autumn leaves'), 'autumn'], [T('Silvester', 'New Year’s Eve'), 'newyear']]
-        .map(([name, kind]) => [name, () => { stage(1); season.show(kind); bird.seasonSays(kind === 'newyear' ? 'eve' : kind); }]),
+    ...[[T('Schnee', 'Snow'), 'winter'], [T('Blüten', 'Blossoms'), 'spring'], [T('Glühwürmchen', 'Fireflies'), 'summer'], [T('Herbstlaub', 'Autumn leaves'), 'autumn']]
+        .map(([name, kind]) => [name, () => { stage(1); season.show(kind); bird.seasonSays(kind); }]),
+    [T('Silvester', 'New Year’s Eve'), () => { stage(1); newYear.rehearse(); }],
+    [T('Neujahr', 'New Year’s Day'), () => { stage(1); bird.dress('hangover'); }],
+    [T('Werbe-Boss', 'Ad boss'), () => { stage(1); boss.start(true); }],
+    [T('Nachtflug', 'Night flight'), () => { hideLibrary(); demo = true; $('palette').hidden = true; game.open(endDemo); }],
 ];
 // --- The first start ---
 function greet({ sources }) {
