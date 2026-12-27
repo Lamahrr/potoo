@@ -28,7 +28,7 @@ for pak in "$cef"/*.pak "$cef"/locales/{de,en-US}*.pak; do
     if [ "$pak" -nt "$copy" ]; then cp "$pak" "$copy.new"; mv "$copy.new" "$copy"; fi
 done
 tools/eigenes-logo.py "$dist"
-mkdir -p "$dist/ui" && cp ui/* "$dist/ui/"
+rm -rf "$dist/ui"   # Left over from the old interface
 # Replace instead of overwrite: the program may be running.
 cp target/release/potoo-browser "$dist/potoo-browser.new"
 mv "$dist/potoo-browser.new" "$dist/potoo-browser"

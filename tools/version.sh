@@ -8,11 +8,12 @@ cd "$(dirname "$0")/.."
 chromium() { grep -A1 '^name = "cef"$' "${1:-Cargo.lock}" | sed -n 's/^version = "\(.*\)"/\1/p'; }
 swap() {   # Replaces instead of overwriting: Potoo may be running.
     cp "$1/potoo-browser" dist/potoo-browser.new && mv dist/potoo-browser.new dist/potoo-browser
-    cp "$1"/ui/* dist/ui/
+    # Versions up to 0.7 have the old interface's extension too.
+    if [ -d "$1/ui" ]; then mkdir -p dist/ui && cp "$1"/ui/* dist/ui/; fi
 }
 keep() {   # $1: folder in versions/
     rm -rf "versions/$1.new"; mkdir -p "versions/$1.new"
-    cp -r dist/potoo-browser dist/ui "versions/$1.new/"
+    cp -r dist/potoo-browser "versions/$1.new/"
     echo "$2" > "versions/$1.new/chromium"
     rm -rf "versions/$1"; mv "versions/$1.new" "versions/$1"
 }

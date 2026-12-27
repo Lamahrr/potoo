@@ -35,7 +35,7 @@ pub fn ready() -> bool {
 /// Starts Potoo again once this one has ended, taking the update. False if that is not possible.
 pub fn restart() -> bool {
     let Some(script) = project().map(|project| project.join("tools/start.sh")).filter(|script| script.is_file()) else { return false };
-    // The same switches as now, such as --neu, but no addresses.
+    // The same switches as now, but no addresses.
     let switches = std::env::args().skip(1).filter(|arg| arg.starts_with("--"));
     Command::new(script).arg("--nach-ende").args(switches).spawn().is_ok()
 }

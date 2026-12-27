@@ -94,7 +94,8 @@ async function test(name, run) {
 const equal = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} is not ${JSON.stringify(b)}`); };
 
 // Refuses connections until it has started.
-await until('shell', async () => (await list().catch(() => [])).some(t => t.url.startsWith('potoo:')));
+// Nine browsers starting at once can take a while.
+await until('shell', async () => (await list().catch(() => [])).some(t => t.url.startsWith('potoo:')), 30000);
 await sleep(1000);
 await act({ action: 'go', url: `${site}/`, newTab: true });
 await until('start page', async () => (await state()).tabs.some(t => t.title === 'Start'));

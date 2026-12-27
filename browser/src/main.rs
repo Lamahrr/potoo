@@ -2,7 +2,6 @@
 
 mod app;
 mod bookmarks;
-mod control;
 mod downloads;
 mod extensions;
 mod history;
@@ -21,19 +20,8 @@ mod vault;
 use cef::*;
 
 fn main() {
-    if std::env::args().any(|arg| arg == "--neu") {
-        // SAFETY: nothing else runs yet that could read the environment.
-        unsafe { std::env::set_var("POTOO_NEW", "1") };
-    }
-    // SAFETY: as above. Chromium names its windows after this.
+    // SAFETY: nothing else runs yet that could read the environment. Chromium names its windows after this.
     unsafe { std::env::set_var("CHROME_DESKTOP", format!("{}.desktop", state::APP_ID)) };
-    if control::is_helper() {
-        if let Err(error) = control::run_helper() {
-            eprintln!("potoo: {error}");
-        }
-        return;
-    }
-
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
     let args = cef::args::Args::new();
     let command_line = args.as_cmd_line().expect("valid command line");
@@ -64,14 +52,11 @@ fn main() {
     std::fs::create_dir_all(&profile).expect("cannot create the profile folder");
     // Chromium compares resolved paths, and /home is a symlink on some systems.
     let profile = profile.canonicalize().expect("the profile folder exists");
-    if let Err(error) = control::register(&profile) {
-        eprintln!("potoo: the toolbar button will not work: {error}");
-    }
+    // Left over from the old interface's toolbar button.
+    let _ = std::fs::remove_file(profile.join("NativeMessagingHosts/potoo.json"));
     printing::clean();
     // Potoo restores its tabs itself. Chromium would open its own copies of them in our window.
-    if state::new_look() {
-        let _ = std::fs::remove_dir_all(state::data_dir().join("profile/Default/Sessions"));
-    }
+    let _ = std::fs::remove_dir_all(state::data_dir().join("profile/Default/Sessions"));
     history::finish_clearing();
     if !state::load_engine() {
         eprintln!("potoo: first start, downloading filter lists ...");

@@ -21,11 +21,6 @@ pub static BLOCKED: AtomicU64 = AtomicU64::new(0);
 static BLOCKED_ON: LazyLock<Mutex<HashMap<String, u64>>> = LazyLock::new(Default::default);
 static OFF_SITES: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
-/// Whether to use Potoo's own interface instead of Chromium's. Inherited by all child processes.
-pub fn new_look() -> bool {
-    std::env::var_os("POTOO_NEW").is_some()
-}
-
 fn data_home() -> PathBuf {
     std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| {
         PathBuf::from(std::env::var_os("HOME").expect("HOME is set")).join(".local/share")
@@ -34,8 +29,8 @@ fn data_home() -> PathBuf {
 
 /// The data folder and the one from when the browser was still called Violet.
 fn data_dirs() -> (PathBuf, PathBuf) {
-    // The new interface keeps its own profile while both exist.
-    let suffix = if new_look() { "-neu" } else { "" };
+    // Named after the time when the old interface was still there, with a profile of its own.
+    let suffix = "-neu";
     let named = |name| data_home().join(format!("{name}-browser{suffix}"));
     (named("potoo"), named("violet"))
 }

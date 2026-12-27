@@ -36,7 +36,7 @@ END
         "${POTOO_DIST:-dist}"/potoo-browser --neu --ozone-platform=x11)
     "${start[@]}" --remote-debugging-port=$port --host-resolver-rules='MAP *.example 127.0.0.1' \
         --use-fake-device-for-media-stream --unsafely-treat-insecure-origin-as-secure=http://potoo-test.example:$((port + 1)) > "$log.log" 2>&1 & browser=$!
-    distrobox enter browserdev -- env DISPLAY="$display" timeout 90 node tools/e2e-neu.mjs "$name" $port "$data" "$PWD/target/shots" & tests=$!
+    distrobox enter browserdev -- env DISPLAY="$display" timeout 120 node tools/e2e-neu.mjs "$name" $port "$data" "$PWD/target/shots" & tests=$!
     if [ "$name" = suche ]; then
         # A second start, as with a click on the desktop icon, once the tests ask for it
         until [ -e "$data/again" ] || ! kill -0 $tests 2>/dev/null; do sleep .3; done

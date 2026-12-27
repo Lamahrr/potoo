@@ -290,7 +290,7 @@ wrap_window_delegate! {
             window.show();
             // Only counts once the window is there.
             if let Some(mut icon) = image_create() {
-                icon.add_png(1.0, Some(include_bytes!("../../ui/icon128.png")));
+                icon.add_png(1.0, Some(include_bytes!("../icons/icon128.png")));
                 window.set_window_icon(Some(&mut icon));
                 window.set_window_app_icon(Some(&mut icon));
             }

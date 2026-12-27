@@ -9,7 +9,7 @@ from PIL import Image, ImageChops, ImageStat
 
 here = Path(__file__).parent
 small = lambda image: image.convert('RGBA').resize((16, 16), Image.LANCZOS)
-wanted, bird = small(Image.open(here / 'chromium-logo.png')), Image.open(here.parent / 'ui/icon128.png').convert('RGBA')
+wanted, bird = small(Image.open(here / 'chromium-logo.png')), Image.open(here.parent / 'browser/icons/icon128.png').convert('RGBA')
 
 def alike(image):
     # Colours where nothing is visible do not count.

@@ -9,4 +9,4 @@ export ZYPAK_ZYGOTE_STRATEGY_SPAWN=0
 pages="${XDG_DATA_HOME:-$HOME/.local/share}/potoo-browser-neu/for-pages/WidevineCdm"
 mkdir -p "$pages"
 export ZYPAK_EXPOSE_WIDEVINE_PATH="$pages"
-exec zypak-wrapper /app/potoo/potoo-browser --neu "$@"
+exec zypak-wrapper /app/potoo/potoo-browser "$@"

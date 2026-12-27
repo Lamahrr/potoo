@@ -47,7 +47,7 @@ fn describe(folder: &Path) -> Option<(String, Value)> {
     .map(|page| format!("chrome-extension://{id}/{}", page.trim_start_matches('/')));
     // Without a popup, its button does something itself, like opening its side panel.
     let popup = manifest["action"]["default_popup"].as_str().is_some_and(|page| !page.is_empty());
-    let button = state::new_look() && manifest["action"].is_object() && !popup;
+    let button = manifest["action"].is_object() && !popup;
     let item = json!({
         "id": id,
         "title": name,

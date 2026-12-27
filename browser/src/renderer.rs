@@ -70,7 +70,7 @@ wrap_render_process_handler! {
                 connect_shell(frame, context);
                 return;
             }
-            let is_page = state::new_look() && CefString::from(&frame.url()).to_string().starts_with("http");
+            let is_page = CefString::from(&frame.url()).to_string().starts_with("http");
             if is_page {
                 start(&FILL, frame, context, include_str!("login.js"), logins::FOUND_MESSAGE);
                 start_page(frame, context);

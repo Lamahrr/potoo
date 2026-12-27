@@ -38,10 +38,8 @@ POTOO_CEF=$cef POTOO_DIST=dist-next tools/build.sh
 
 # 3. Tests, all of them.
 echo "Teste …"
-POTOO_DIST=dist-next POTOO_PORT=9333 tools/test-browser.sh > target/update-alt.log 2>&1 &
-POTOO_DIST=dist-next POTOO_FLAGS=--neu POTOO_PAGES=tabs POTOO_PORT=9343 tools/test-browser.sh > target/update-neu.log 2>&1 &
-wait
-grep -q 'E2E OK' target/update-alt.log && grep -q 'E2E OK' target/update-neu.log || { echo "Tests: siehe target/update-*.log" >&2; false; }
+POTOO_DIST=dist-next POTOO_PORT=9343 tools/test-browser.sh > target/update-blocker.log 2>&1
+grep -q 'E2E OK' target/update-blocker.log || { echo "Tests: siehe target/update-blocker.log" >&2; false; }
 POTOO_DIST=dist-next tools/test-neu.sh > target/update-test-neu.log 2>&1
 ! grep -q FAILED target/update-test-neu.log || { grep -B1 -A2 FAILED target/update-test-neu.log >&2; false; }
 trap - ERR
