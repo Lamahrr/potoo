@@ -24,6 +24,10 @@ header { position: fixed; inset: 0 0 auto 56px; height: 40px; display: grid; gri
 header button { app-region: no-drag; }
 .tools { display: flex; gap: 2px; }
 .tools.end { justify-content: end; }
+#pinned { display: flex; gap: 2px; margin-right: 8px; }
+#pinned:empty { display: none; }
+#pinned img { width: 18px; height: 18px; border-radius: 4px; }
+#pinned b { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; background: var(--hover); font-size: 11px; color: var(--text); }
 .tools button { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: var(--muted); }
 .tools button:hover { background: var(--hover); color: var(--text); }
 .tools button:disabled { opacity: .3; background: none; }
@@ -454,3 +458,4 @@ main.scene[data-hour="evening"] { --sky: light-dark(linear-gradient(#ddd3ff, #ff
 .mini.sure { color: light-dark(#c62a2f, #ff8a8d); opacity: 1; }
 .secretRow code { flex: none; max-width: 240px; margin-right: 6px; padding: 3px 8px; border-radius: 7px; background: var(--line); font: 13px "JetBrains Mono", monospace; overflow: hidden auto; user-select: text; }
 #views button { padding: 0 11px; }
+.page .edit[aria-pressed="true"] { visibility: visible; color: var(--accent); }

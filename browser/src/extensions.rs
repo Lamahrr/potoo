@@ -2,13 +2,52 @@
 
 use crate::state;
 use serde_json::{Value, json};
-use std::{fs, path::Path};
+use std::{fs, path::Path, sync::Mutex};
 
 const STORE: &str = "https://chromewebstore.google.com/detail/";
 
 fn read(path: &Path) -> Option<Value> {
     let data = fs::read(path).ok()?;
     serde_json::from_slice(data.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&data)).ok()
+}
+
+/// The extensions pinned to the bar, as `find` describes them. Kept, because the interface asks often.
+static PINNED: Mutex<Option<Vec<Value>>> = Mutex::new(None);
+
+fn pinned_file() -> std::path::PathBuf {
+    state::data_dir().join("pinned-extensions.json")
+}
+
+fn pinned_ids() -> Vec<String> {
+    read(&pinned_file()).and_then(|list| serde_json::from_value(list).ok()).unwrap_or_default()
+}
+
+/// For the bar: id, title, icon of each pinned extension that is still there, in pinning order.
+pub fn pinned() -> Vec<Value> {
+    let mut cache = PINNED.lock().unwrap();
+    cache
+        .get_or_insert_with(|| {
+            let all = find("");
+            pinned_ids().iter().filter_map(|id| all.iter().find(|item| item["id"] == **id).cloned()).collect()
+        })
+        .clone()
+}
+
+/// Installing and removing happen in Chromium: the library asks again when it shows the list.
+pub fn forget_pinned() {
+    *PINNED.lock().unwrap() = None;
+}
+
+pub fn pin(id: &str, on: bool) {
+    let mut ids = pinned_ids();
+    ids.retain(|other| other != id);
+    if on {
+        ids.push(id.to_owned());
+    }
+    if let Err(error) = fs::write(pinned_file(), json!(ids).to_string()) {
+        eprintln!("potoo: cannot save the pinned extensions: {error}");
+    }
+    *PINNED.lock().unwrap() = None;
 }
 
 /// For `shell.js`, by name.
@@ -23,7 +62,13 @@ pub fn find(query: &str) -> Vec<Value> {
         .filter(|(name, _)| name.to_lowercase().contains(&query))
         .collect();
     list.sort_by_key(|(name, _)| name.to_lowercase());
-    list.into_iter().map(|(_, item)| item).collect()
+    let pinned = pinned_ids();
+    list.into_iter()
+        .map(|(_, mut item)| {
+            item["pinned"] = json!(item["id"].as_str().is_some_and(|id| pinned.iter().any(|other| other == id)));
+            item
+        })
+        .collect()
 }
 
 /// `folder` is named after the extension and holds one folder per version.
@@ -45,9 +90,8 @@ fn describe(folder: &Path) -> Option<(String, Value)> {
     .into_iter()
     .find_map(|page| page.as_str().filter(|page| !page.is_empty()))
     .map(|page| format!("chrome-extension://{id}/{}", page.trim_start_matches('/')));
-    // Without a popup, its button does something itself, like opening its side panel.
-    let popup = manifest["action"]["default_popup"].as_str().is_some_and(|page| !page.is_empty());
-    let button = manifest["action"].is_object() && !popup;
+    // Its button shows its popup or does something itself, like opening its side panel.
+    let button = manifest["action"].is_object() || manifest["browser_action"].is_object();
     let item = json!({
         "id": id,
         "title": name,

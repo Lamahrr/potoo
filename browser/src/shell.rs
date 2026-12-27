@@ -1245,7 +1245,7 @@ pub fn render() {
                 })
             })
             .collect();
-        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": !updates::in_flatpak() && (updates::available() || updates::ready()), "antics": settings::on("antics"), "closed": shell.closed.iter().rev().take(6).map(|(url, title)| json!({ "title": title, "site": state::site_of(url) })).collect::<Vec<_>>() })
+        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": !updates::in_flatpak() && (updates::available() || updates::ready()), "antics": settings::on("antics"), "pinned": extensions::pinned(), "closed": shell.closed.iter().rev().take(6).map(|(url, title)| json!({ "title": title, "site": state::site_of(url) })).collect::<Vec<_>>() })
     }) else {
         return;
     };
@@ -1521,6 +1521,10 @@ fn act(message: &Value) -> Option<()> {
         "forward" => active_browser()?.go_forward(),
         // As if its button in Chromium's toolbar were pressed: it opens its side panel or does its
         // own thing. Only Chromium's tabs have such buttons.
+        "pinExtension" => {
+            extensions::pin(message["id"].as_str()?, message["pin"].as_bool()?);
+            render();
+        }
         "extensionButton" => {
             let tab = active_tab().filter(|tab| !tab.private)?;
             let id = message["id"].as_str().filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_lowercase()))?;
@@ -1618,7 +1622,10 @@ fn act(message: &Value) -> Option<()> {
             let view = message["view"].as_str()?;
             let (list, more) = match view {
                 "history" => history::latest(query, 300),
-                "extensions" => (extensions::find(query), false),
+                "extensions" => {
+                    extensions::forget_pinned();
+                    (extensions::find(query), false)
+                }
                 _ => (bookmarks::find(query), false),
             };
             run(&format!("shell.library({}, {}, {}, {more})", json!(view), json!(query), json!(list)));

@@ -30,6 +30,7 @@ const shell = globalThis.shell = {
         $('place').classList.toggle('private', !!tab?.private);
         $('place').title = tab?.live || (tab?.insecure ? T('Nicht verschlüsselt: Andere im Netzwerk können mitlesen', 'Not encrypted: others on the network can read along') : T('Suchen oder Adresse eingeben (Strg+L)', 'Search or enter address (Ctrl+L)'));
         $('settings').classList.toggle('news', !!state.update);
+        showPinned(state.pinned ?? []);
         if (finding !== null && finding !== state.active) endFind(false);
         renderHeader(tab?.question);
         $('back').disabled = !tab?.back;
@@ -810,15 +811,12 @@ function makePage(item) {
         row.querySelector('small').textContent = `Version ${item.version}`;
         row.firstElementChild.title = item.button ? (item.panel ? T('Seitenleiste öffnen', 'Open its side panel') : T('Knopf drücken', 'Press its button'))
             : item.page ? T('In einem Tab öffnen', 'Open in a tab') : T('Im Store zeigen', 'Show in the store');
-        row.firstElementChild.addEventListener('click', () => {
-            const tab = state.tabs.find(t => t.id === state.active);
-            if (!item.button || !tab || tab.private) return go(true);
-            hideLibrary();
-            over = false;
-            $('palette').hidden = true;
-            send('extensionButton', { id: item.id });
-            send('uncover');
-        });
+        row.firstElementChild.addEventListener('click', () => pressExtension(item));
+        const pin = make('button', '', { className: 'edit', ariaLabel: T('Oben anheften', 'Pin to the top'), title: T('Oben anheften', 'Pin to the top') });
+        pin.innerHTML = '<svg viewBox="0 0 16 16"><path d="M6 2.5h4M7 2.5v4L4.5 9.5h7L9 6.5v-4M8 9.5v4"/></svg>';
+        pin.setAttribute('aria-pressed', item.pinned);
+        pin.addEventListener('click', () => { item.pinned = !item.pinned; pin.setAttribute('aria-pressed', item.pinned); send('pinExtension', { id: item.id, pin: item.pinned }); });
+        row.lastElementChild.before(pin);
         // Only the store can remove it.
         row.lastElementChild.title = row.lastElementChild.ariaLabel = T('Im Store entfernen', 'Remove in the store');
         row.lastElementChild.addEventListener('click', () => go(true, item.url));
@@ -829,6 +827,31 @@ function makePage(item) {
     row.lastElementChild.addEventListener('click', () => { send('forget', { view, url: item.url }); load(); });
     if (view === 'bookmarks') row.lastElementChild.before(pencil(T('Bearbeiten', 'Edit'), () => editBookmark(row, item)));
     return row;
+}
+// --- Extensions' buttons ---
+// As in Chromium's toolbar: a popup, a side panel, or what the extension does itself. Those need one of
+// Chromium's tabs; in a private tab, or without a button, the extension's page opens in a tab instead.
+function pressExtension(item) {
+    const tab = state.tabs.find(t => t.id === state.active);
+    hideLibrary();
+    over = false;
+    $('palette').hidden = true;
+    // First the keyboard back to the page: the popup closes when something else takes it.
+    send('uncover');
+    if (item.button && tab && !tab.private) send('extensionButton', { id: item.id });
+    else send('go', { url: item.page ?? item.url, newTab: true });
+}
+let pinnedShown = '';
+function showPinned(list) {
+    const key = JSON.stringify(list.map(item => [item.id, item.title]));
+    if (key === pinnedShown) return;
+    pinnedShown = key;
+    $('pinned').replaceChildren(...list.map(item => {
+        const button = make('button', '', { ariaLabel: item.title, title: item.title });
+        button.append(item.icon ? make('img', '', { src: item.icon, alt: '' }) : make('b', [...item.title][0]?.toUpperCase() ?? ''));
+        button.addEventListener('click', () => pressExtension(item));
+        return button;
+    }));
 }
 // --- Changing bookmarks ---
 let folders = [];   // Those of the bookmarks shown, for the suggestions

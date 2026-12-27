@@ -367,6 +367,10 @@ await test('extensions: list with translated name, open its page', async () => {
     fs.writeFileSync(`${folder}/manifest.json`, JSON.stringify({ name: '__MSG_appName__', version: '1.0', default_locale: 'en', action: { default_popup: 'p.html' } }));
     fs.writeFileSync(`${folder}/_locales/en/messages.json`, JSON.stringify({ appname: { message: 'Probe' } }));
     key('ctrl+h'); await until('open', shown); await click('[data-view=extensions]'); await shows('extensions', ['Probe']); picture('17-erweiterungen');
+    // Pinned, it has a button in the bar, also after a restart of the list; unpinned, it is gone.
+    await click('#pages .page .edit'); await until('pinned', async () => (await state()).pinned?.length === 1);
+    equal(await shell(`[...document.querySelectorAll('#pinned button')].map(b => b.title).join()`), 'Probe');
+    await click('#pages .page .edit'); await until('unpinned', async () => (await state()).pinned?.length === 0);
     key('Escape'); await shows('closed', null);
     fs.rmSync(`${folder}/../`, { recursive: true });
 });

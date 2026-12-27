@@ -78,8 +78,10 @@ pub fn handler_for(
     if !url.starts_with("http") {
         return None;
     }
-    // Chromium fetches the icon of a normal tab itself, without the page as the source.
-    if request.resource_type() == ResourceType::FAVICON {
+    // Chromium fetches the icon of a normal tab itself, without the page as the source. Potoo's own
+    // interface shows the icons of the tabs.
+    let own = initiator.is_some_and(|origin| origin.to_string().starts_with(&format!("{}://", crate::shell::SCHEME)));
+    if own || request.resource_type() == ResourceType::FAVICON {
         return None;
     }
     let kind = kind_of(request.resource_type());

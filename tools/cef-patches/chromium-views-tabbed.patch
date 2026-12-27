@@ -1,12 +1,22 @@
 --- a/chrome/browser/devtools/protocol/extensions_handler.cc
 +++ b/chrome/browser/devtools/protocol/extensions_handler.cc
-@@ -27,6 +27,16 @@
+@@ -27,6 +27,26 @@
  #include "extensions/browser/unpacked_installer.h"
  #include "extensions/common/manifest.h"
  
 +#include "cef/libcef/features/features.h"
 +#include "chrome/browser/extensions/extension_action_runner.h"
++#include "chrome/browser/extensions/extension_view_host.h"
++#include "chrome/browser/extensions/extension_view_host_factory.h"
++#include "chrome/browser/ui/extensions/extension_popup_types.h"
 +#include "chrome/browser/ui/extensions/extension_side_panel_utils.h"
++#include "chrome/browser/ui/views/extensions/extension_popup.h"
++#include "chrome/browser/ui/views/frame/browser_view.h"
++#include "chrome/browser/ui/views/frame/top_container_view.h"
++#include "ui/views/bubble/bubble_anchor.h"
++#include "components/sessions/content/session_tab_helper.h"
++#include "extensions/browser/extension_action.h"
++#include "extensions/browser/extension_action_manager.h"
 +#include "extensions/browser/extension_registry.h"
 +#include "extensions/common/extension.h"
 +
@@ -17,7 +27,7 @@
  namespace {
  
  // Gets an extension with ID `id`. If no extension is found, returns a
-@@ -165,17 +175,26 @@
+@@ -165,17 +185,26 @@
  protocol::DispatchResponse ExtensionsHandler::TriggerAction(
      const std::string& extension_id,
      const std::string& target_id) {
@@ -47,7 +57,7 @@
      return protocol::Response::ServerError(
          "Action can only be triggered on a tab target.");
    }
-@@ -194,6 +213,26 @@
+@@ -194,6 +223,56 @@
  
    ExtensionsContainer* extension_container =
        ExtensionsContainer::From(*browser);
@@ -64,10 +74,40 @@
 +      return protocol::Response::ServerError(
 +          "No action found for the provided extension id.");
 +    }
-+    if (runner->RunAction(extension, /*grant_tab_permissions=*/true) ==
-+        extensions::ExtensionAction::ShowAction::kToggleSidePanel) {
-+      extensions::side_panel_util::ToggleExtensionSidePanel(browser,
-+                                                            extension_id);
++    switch (runner->RunAction(extension, /*grant_tab_permissions=*/true)) {
++      case extensions::ExtensionAction::ShowAction::kToggleSidePanel:
++        extensions::side_panel_util::ToggleExtensionSidePanel(browser,
++                                                              extension_id);
++        break;
++      case extensions::ExtensionAction::ShowAction::kShowPopup: {
++        // Below the top right corner of the page, under the embedder's
++        // buttons.
++        BrowserView* browser_view =
++            BrowserView::GetBrowserViewForBrowser(browser);
++        const extensions::ExtensionAction* action =
++            extensions::ExtensionActionManager::Get(
++                web_contents->GetBrowserContext())
++                ->GetExtensionAction(*extension);
++        if (!browser_view || !action) {
++          break;
++        }
++        const int tab_id =
++            sessions::SessionTabHelper::IdForTab(web_contents).id();
++        std::unique_ptr<extensions::ExtensionViewHost> popup_host =
++            extensions::ExtensionViewHostFactory::CreatePopupHost(
++                *extension, action->GetPopupUrl(tab_id), browser);
++        if (popup_host) {
++          ExtensionPopup::ShowPopup(browser, std::move(popup_host),
++                                    views::BubbleAnchor(static_cast<views::View*>(
++                                        browser_view->top_container())),
++                                    views::BubbleBorder::TOP_RIGHT,
++                                    PopupShowAction::kShow,
++                                    ShowPopupCallback());
++        }
++        break;
++      }
++      default:
++        break;
 +    }
 +    return protocol::DispatchResponse::Success();
 +  }
