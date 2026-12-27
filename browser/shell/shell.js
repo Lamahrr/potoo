@@ -13,7 +13,6 @@ const corner = newBird();
 corner.setAttribute('viewBox', '56 18 176 176');   // Only the head: the rest would be too small
 $('logo').append(corner);
 let hunted = { time: 0 };
-let demo = false;      // An antic is being tried out from the settings
 const today = () => new Date().toLocaleDateString('sv');   // 2026-12-20
 // The Monday of this week, which names it
 const monday = () => { const date = new Date(); date.setDate(date.getDate() - (date.getDay() + 6) % 7); return date.toLocaleDateString('sv'); };
@@ -61,7 +60,7 @@ const shell = globalThis.shell = {
         }
         // What was not shown yet counts for the next meal.
         if (tab?.id !== hunted.id || tab.blocked < hunted.count) hunted = { time: 0, id: tab?.id, count: 0 };
-        if (tab?.offline && state.antics) dark.show(T('Nochmal versuchen', 'Try again'), () => send('reload')); else if (!demo) dark.hide();
+        if (tab?.offline && state.antics) dark.show(T('Nochmal versuchen', 'Try again'), () => send('reload')); else dark.hide();
         if (!tab && $('palette').hidden) openPalette(false);
         if (tab && !over && !flight.running) $('palette').hidden = true;
     },
@@ -176,8 +175,7 @@ const shell = globalThis.shell = {
     exported(path, good) { $('note').textContent = good ? T(`Gespeichert als ${path}. Nicht verschlüsselt, also danach löschen.`, `Saved as ${path}. Not encrypted, so delete it afterwards.`) : T('Das hat nicht geklappt.', 'That did not work.'); },
     settings(data) { if (view === 'settings') renderSettings(data); },
     start(total, eatenToday, pages, week, welcome, born, kept = {}) {
-        if (!$('palette').classList.contains('scene') || secret || demo || flight.running) return;
-        weekSeen = { eaten: week.eaten, site: week.site, ...week.last };
+        if (!$('palette').classList.contains('scene') || secret || flight.running) return;
         game.best = kept.flight ?? 0;
         bird.arrive(false, { eaten: total, eatenToday, open: state.tabs.length, antics: state.antics, review: welcome ? null : week, born, medal: !!kept.boss });
         if (welcome) { greet(welcome); return; }
@@ -253,7 +251,6 @@ const shell = globalThis.shell = {
 
 // --- Header: the address, the search on the page or a question of the page ---
 let finding = null;    // Number of the tab that is being searched
-let practising = false; // The download egg is shown as a trick
 let undoing = null;    // Timer while a closed tab can come back with one click
 let position = 0, firstStep, question = null;
 function renderHeader(next = state.tabs.find(tab => tab.id === state.active)?.question) {
@@ -400,7 +397,6 @@ document.addEventListener('keydown', event => {
     }
 }, true);
 
-let brooding = null;   // The row that shows the egg for the settings
 function renderTabs() {
     for (const [id, row] of rows) {
         if (!state.tabs.some(t => t.id === id)) { row.remove(); rows.delete(id); }
@@ -417,7 +413,7 @@ function renderTabs() {
         const name = tab.title || tab.site || T('Neuer Tab', 'New tab');
         row.classList.toggle('active', tab.id === state.active);
         row.classList.toggle('loading', tab.loading);
-        if (row !== brooding) brood(row, tab.loading && state.antics);
+        brood(row, tab.loading && state.antics);
         row.classList.toggle('live', !!tab.live);
         row.classList.toggle('asks', !!tab.question && !tab.question.pick && !['fill', 'invent', 'locked'].includes(tab.question.login));
         row.title = tab.live;
@@ -488,7 +484,7 @@ function renderDownloads(list) {
     const percent = known && total ? Math.floor(100 * active.reduce((sum, item) => sum + item.received, 0) / total) : null;
     running = active.length;
     // The little bird at the top sits on the downloads until they hatch.
-    if (!menu && !demo && !practising) brood($('logo'), running > 0 && state.antics);
+    if (!menu) brood($('logo'), running > 0 && state.antics);
     const loads = $('loads');
     loads.hidden = !list.length;
     loads.classList.toggle('running', running > 0);
@@ -543,7 +539,6 @@ let secret = false;
 // `scene`: the start page. Otherwise the box floats above the blurred page.
 function openPalette(abovePage, isSecret = false, scene = true) {
     if (flight.running) endFlight();
-    demo = false;
     over = abovePage;
     secret = isSecret;
     $('secret').hidden = !secret;
@@ -574,7 +569,6 @@ function openPalette(abovePage, isSecret = false, scene = true) {
     }
 }
 function closePalette() {
-    if (demo) return endDemo();
     if (flight.running) return;
     if (state.active === null || !over) return;
     bird.leave();
@@ -585,7 +579,6 @@ function closePalette() {
 const ask = () => send('suggest', { query: $('query').value });
 function pick(result) {
     if (!result || flight.running) return;
-    if (demo) return flyOff(result.title, endDemo);
     const newTab = !!$('query').dataset.newTab, words = $('query').value.trim() || result.title || new URL(result.url).hostname.replace(/^www\./, '');
     // The page loads while the bird is in the air.
     if (state.antics && !secret && result.tab == null && $('palette').classList.contains('scene') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -617,70 +610,6 @@ function renderResults() {
         return row;
     }));
 }
-// --- The buttons in the settings that show every antic at once ---
-function stage(open) {
-    hideLibrary();
-    openPalette(state.active !== null);
-    demo = true;
-    bird.arrive(false, { open, antics: true });
-    $('query').value = '';
-    results = [];
-    renderResults();
-    $('query').placeholder = T('Nur zum Ausprobieren. Esc führt zurück', 'Just trying it out. Esc goes back');
-}
-function endDemo() {
-    demo = false;
-    game.close();
-    season.update(state.antics && !secret);
-    dark.hide();
-    bird.leave();
-    over = false;
-    $('query').value = '';
-    $('palette').hidden = true;
-    shell.openLibrary('settings');
-}
-function typeOut(words, then) {
-    const field = $('query');
-    for (let i = 0; i < words.length; i++) setTimeout(() => {
-        if (!demo) return;
-        field.value += words[i];
-        field.dispatchEvent(new Event('input'));
-    }, 500 + i * 130);
-    if (then) setTimeout(() => { if (demo) then(); }, 900 + words.length * 130);
-}
-const TRICKS = [
-    [T('Werbung fangen', 'Catch ads'), () => hunt(corner, 37)],
-    [T('Bin satt', 'Full up'), () => { stage(1); bird.full(); }],
-    [T('Download ausbrüten', 'Hatch a download'), () => {
-        practising = true;
-        brood($('logo'), true);
-        setTimeout(() => { practising = false; brood($('logo'), running > 0 && state.antics); }, 3000);
-    }],
-    [T('Tab ausbrüten', 'Hatch a tab'), () => {
-        const row = brooding = $('tabs').firstElementChild ?? $('new');
-        brood(row, true);
-        setTimeout(() => { brood(row, false); brooding = null; }, 3000);
-    }],
-    [T('Abflug', 'Take off'), () => { stage(1); const words = T('motten', 'moths'); typeOut(words, () => pick({ title: words })); }],
-    [T('Tarnung', 'Disguise'), () => { stage(1); setTimeout(() => { if (demo) bird.camouflage(); }, 900); }],
-    [T('24 Tabs', '24 tabs'), () => stage(24)],
-    [T('43 Tabs', '43 tabs'), () => stage(43)],
-    [T('Kein Internet', 'No internet'), () => {
-        hideLibrary();
-        demo = true;
-        $('palette').hidden = true;
-        dark.show(T('Zurück', 'Back'), endDemo);
-    }],
-    ...WORDS.map(entry => [entry.label, () => { stage(1); typeOut(entry.word); }]),
-    [T('Geburtstag', 'Birthday'), () => { stage(1); bird.birthday(1); }],
-    [T('Wochenrückblick', 'Week in review'), () => { stage(1); bird.review(weekSeen?.eaten ? weekSeen : { eaten: 1240, site: 'youtube.com' }); }],
-    ...[[T('Schnee', 'Snow'), 'winter'], [T('Blüten', 'Blossoms'), 'spring'], [T('Glühwürmchen', 'Fireflies'), 'summer'], [T('Herbstlaub', 'Autumn leaves'), 'autumn']]
-        .map(([name, kind]) => [name, () => { stage(1); season.show(kind); bird.seasonSays(kind); }]),
-    [T('Silvester', 'New Year’s Eve'), () => { stage(1); newYear.rehearse(); }],
-    [T('Neujahr', 'New Year’s Day'), () => { stage(1); bird.dress('hangover'); }],
-    [T('Werbe-Boss', 'Ad boss'), () => { stage(1); boss.start(true); }],
-    [T('Nachtflug', 'Night flight'), () => { hideLibrary(); demo = true; $('palette').hidden = true; game.open(endDemo); }],
-];
 // --- The first start ---
 function greet({ sources }) {
     $('eggs').replaceChildren();
@@ -701,19 +630,7 @@ $('welcomeDone').addEventListener('click', () => {
     send('welcomed');
     $('query').focus();
 });
-// What the start page last heard about this week, for the button above.
-let weekSeen = null;
-function tricks() {
-    const list = make('div', '', { className: 'tricks' });
-    list.append(...TRICKS.map(([name, run]) => {
-        const button = make('button', name, { className: 'do' });
-        button.addEventListener('click', run);
-        return button;
-    }));
-    return list;
-}
-addEventListener('keydown', event => { if (event.key === 'Escape' && demo) { event.preventDefault(); endDemo(); } });
-addEventListener('online', () => { if (dark.shown && !demo) send('reload'); });
+addEventListener('online', () => { if (dark.shown) send('reload'); });
 
 // Coming back from the sidebar, the window gives the keyboard to the first button it finds.
 addEventListener('focus', () => setTimeout(() => { if (!$('palette').hidden) $('query').focus(); else if (dark.shown && !view) $('retry').focus(); }));
@@ -1058,7 +975,6 @@ function renderSettings({ values, engines, sites, hidden, update, blocked, lists
         standard,
         make('h2', T('Der Vogel', 'The bird')),
         toggle('antics', T('Faxen machen', 'Antics'), T('Fängt Werbung, brütet Tabs aus, fliegt mit deiner Suche los. Aus: Er sitzt nur da', 'Catches ads, hatches tabs, flies off with your search. Off: it just sits there'), values.antics),
-        setting(T('Ausprobieren', 'Try it'), T('Zeigt dir jede Nummer sofort. Esc führt hierher zurück', 'Shows you every trick right away. Esc comes back here')), tricks(),
         make('h2', T('Werbeblocker und Datenschutz', 'Ad blocker and privacy')),
         action(T('Filterlisten', 'Filter lists'), T(`${blocked.toLocaleString(LOCALE)} Anfragen seit dem Start blockiert, Listen ${age}`, `${blocked.toLocaleString(LOCALE)} requests blocked since the start, lists ${age}`), T('Aktualisieren', 'Update'), button => { button.textContent = T('Lädt …', 'Loading …'); button.disabled = true; send('updateLists'); }),
         ...sites.map(site => action(site, T('Der Werbeblocker ist hier aus', 'The ad blocker is off here'), T('Wieder einschalten', 'Turn back on'), () => send('toggleSite', { site }))),
@@ -1178,7 +1094,7 @@ const tick = () => {
     $('clock').textContent = now.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
     $('date').textContent = now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
     moveSky();
-    if (!$('palette').hidden && !demo) season.update(state.antics && !secret);
+    if (!$('palette').hidden) season.update(state.antics && !secret);
     if (!menu && today() !== day) { day = today(); send('day', { day }); }
     setTimeout(tick, 60_000 - (now % 60_000));
 };

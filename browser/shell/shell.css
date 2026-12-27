@@ -440,7 +440,6 @@ main.scene[data-hour="evening"] { --sky: light-dark(linear-gradient(#ddd3ff, #ff
 #darkBox .do:hover { background: #5c4a92; }
 #score { color: #ffcf4a; font-weight: 700; min-height: 20px; }
 
-.tricks { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 10px; }
 .calm .egg { display: none; }
 @media (max-width: 720px) { .laden #branch { margin-bottom: 0; } .bough { display: none; } #says { translate: none; } }
 @media (prefers-reduced-motion: reduce) { .prey, .egg, .bough, .flyer * { animation: none; } .egg { display: none; } }
@@ -472,7 +471,7 @@ main.scene[data-hour="evening"] { --sky: light-dark(linear-gradient(#ddd3ff, #ff
 /* New Year's Eve: hat, at midnight a wing over the eyes, the morning after half-closed eyes */
 .bird .hat, .bird .medal { display: none; }
 .bird.festive .hat, .bird.decorated .medal { display: inline; }
-.bird.hungover .hat { transform: rotate(-24deg) translate(-26px, 26px); transform-origin: 140px 40px; }
+.bird.hungover .hat { transform: rotate(16deg) translate(8px, 4px); transform-origin: 143px 40px; }
 .bird.hungover .lid { transform: translateY(-21px); }
 .bird.hungover:not(.gulp, .calling) .body { animation: woozy 5s ease-in-out infinite; }
 @keyframes woozy { 50% { transform: rotate(-4deg) translateX(-3px); } }

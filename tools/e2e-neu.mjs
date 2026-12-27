@@ -583,7 +583,6 @@ if (part === 'vogel') {
 const x = (...args) => execFileSync('xdotool', args.map(String)), key = name => x('key', name), type = words => x('type', words), mouse = (...args) => x(...args);
 const path = name => url => url.startsWith(`${site}${name}`);
 const visible = name => evaluate(path(name), 'document.visibilityState');
-const trick = name => shell(`[...document.querySelectorAll('.tricks button')].find(b => b.textContent === '${name}').click(); 0`);
 const has = (selector, what = selector) => until(what, () => shell(`!!document.querySelector('${selector}')`), 4000);
 await test('a search flies off, the page loads meanwhile and appears', async () => {
     key('ctrl+t'); await sleep(600); type(`potoo-test.example:${sitePort}/eins`); await sleep(400); key('Return'); await sleep(250);
@@ -683,17 +682,9 @@ await test('the secret keys start the night flight, a record is kept', async () 
     key('Escape'); await sleep(400); equal(await shell(`game.shown + ' ' + $('palette').hidden`), 'false false');
     key('Escape'); await sleep(300);
 });
-await test('every button in the settings, and back again', async () => {
-    key('ctrl+comma'); await has('.tricks button'); const names = JSON.parse(await shell(`JSON.stringify(TRICKS.map(t => t[0]))`)); equal(names.length, 28);
-    const tabsBefore = (await state()).tabs.length;
-    for (const name of names) {
-        await trick(name); await sleep(450);
-        if (['Werbung fangen', 'Tab ausbrüten', 'Download ausbrüten'].includes(name)) continue;
-        if (!(await shell('demo'))) throw new Error(name + ' did not start');
-        if (name === 'Abflug') { await until('flown', async () => !(await shell('demo')), 5000); } else { key('Escape'); await sleep(250); }
-        if (await shell(`view + demo + dark.shown + $('palette').hidden`) !== 'settingsfalsefalsetrue') throw new Error(name + ' did not return');
-    }
-    await sleep(3000); equal(await shell(`document.querySelectorAll('.egg, .prey').length`), 0); equal((await state()).tabs.length, tabsBefore);
+await test('no antic can be tried out in the settings: they are for finding', async () => {
+    key('ctrl+comma'); await until('settings', () => shell(`view === 'settings' && !!document.querySelector('#pages h2')`), 4000);
+    equal(await shell(`!!document.querySelector('.tricks') + ' ' + document.querySelector('#pages').textContent.includes('Ausprobieren')`), 'false false');
     key('Escape'); await sleep(300);
 });
 await test('24 real tabs bend the bough, 41 make it ask for help', async () => {
@@ -822,6 +813,19 @@ await test('the start page speaks English', async () => {
     equal(await shell('EN'), true);
     key('ctrl+t'); await sleep(700); await leftovers('start'); picture('50-englisch');
     key('Escape'); await sleep(300);
+});
+await test('the big antics speak English too', async () => {
+    const shown = selector => shell(`document.querySelector('${selector}')?.textContent ?? ''`);
+    key('ctrl+t'); await sleep(600); execFileSync('xdotool', ['type', 'potoo']); await sleep(400);
+    equal(await shell(`[...document.querySelectorAll('#perch .hoots text')].map(t => t.textContent).join()`), 'hoo,hoo,ho'); await leftovers('call');
+    await shell(`$('query').value = ''; $('query').dispatchEvent(new Event('input')); newYear.rehearse(); 0`); await sleep(400); await leftovers('countdown');
+    await until('midnight', () => shell(`document.querySelector('#perch .bird').classList.contains('cowering')`), 13000);
+    if (!/^Happy New Year \d{4}!$/.test(await shown('#countdown'))) throw new Error('wishes: ' + await shown('#countdown'));
+    await leftovers('midnight');
+    await shell(`newYear.leave(); bird.dress('hangover'); 0`); await sleep(200); await leftovers('hangover');
+    await shell(`boss.start(true); 0`); await sleep(300); equal(await shown('#boss .mega strong'), 'CONGRATULATIONS!'); await leftovers('boss');
+    await shell(`boss.stop(); game.open(() => {}); 0`); await sleep(300); equal(await shown('#game .panel h2'), 'Night flight'); await leftovers('game');
+    await shell(`game.close(); 0`); key('Escape'); await sleep(300);
 });
 await test('library and settings speak English', async () => {
     await act({ action: 'openLibrary' }); await sleep(500);

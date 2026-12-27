@@ -30,7 +30,7 @@ const SIGN = '<path d="M6 30V206" stroke="#8d6650" stroke-width="9" stroke-linec
 // New Year's Eve: a hat; at midnight a wing over the eyes; and the medal for the beaten ad boss.
 const HAT = '<path d="M104 46L132-48L182 34Z" fill="#ffd166"/><path d="M116 10L166 10M125-20L148-20" stroke="#ff6f91" stroke-width="9"/><path d="M102 46Q142 30 184 34" stroke="#a78bfa" stroke-width="8" fill="none" stroke-linecap="round"/><circle cx="132" cy="-50" r="11" fill="#ff6f91"/><path d="M132-60q-14-22 4-34M132-60q16-18 32-8" stroke="#7ee0ff" stroke-width="4" fill="none" stroke-linecap="round"/>';
 const COVER = '<path d="M70 168C76 112 120 56 196 44C222 42 236 56 226 74C214 96 188 104 160 112C126 122 100 140 86 176Z" fill="url(#wing)"/><path d="M110 132C132 100 162 80 200 70M98 150C118 124 142 108 170 98" fill="none" stroke="#a78bfa" stroke-width="5" stroke-linecap="round"/>';
-const MEDAL = '<path d="M150 118l-10 30h14l8-22zM170 118l10 30h-14l-8-22z" fill="#ff6f91"/><circle cx="160" cy="158" r="15" fill="#ffcf4a" stroke="#d99a1e" stroke-width="3"/><path d="M160 149l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6-4.5-4 6-1z" fill="#d99a1e"/>';
+const MEDAL = '<path d="M182 135l-2.5 8M186 135l2.5 8" stroke="#c98aa6" stroke-width="2.4" stroke-linecap="round"/><circle cx="184" cy="146" r="4.2" fill="#e8c45a" stroke="#b8902e" stroke-width="1.2"/>';
 const part = (code, className) => {
     const holder = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     holder.setAttribute('class', className);
@@ -276,10 +276,8 @@ const bird = (() => {
         },
         // The bough and the place on it need sizes, which a hidden scene does not have.
         settle() { drawBough(tabs); sit(0); },
-        // For the buttons in the settings
+        // Also for the tests
         welcome() { set('awake'); clearTimeout(nap); say(T('Hallo! Ich bin Potoo. Ich fresse Werbung.', 'Hi! I’m Potoo. I eat ads.')); },
-        review(numbers) { set('awake'); say(ate(numbers.eaten, numbers.site, true), 8000); },
-        seasonSays(kind) { set('awake'); say(pick(LINES[kind]), 8000); },
         camouflage() { clearTimeout(nap); still = Date.now() + 2500; animal.classList.add('quick'); rest(); setTimeout(() => animal.classList.remove('quick'), 2500); },
         full() { set('awake'); say(full()); },
         get words() { return worn?.name; },

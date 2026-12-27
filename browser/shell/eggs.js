@@ -124,7 +124,7 @@ const newYear = (() => {
     }
     setInterval(tick, 200);
     return {
-        // From the settings: ten seconds to midnight.
+        // For the tests: ten seconds to midnight.
         rehearse() { rehearsal = Date.now() + 9_950; season.show('newyear'); bird.dress('eve'); bird.say('eve', 9000); tick(); },
         leave() { rehearsal = null; quiet(); },
         get shown() { return !clock.hidden; },
