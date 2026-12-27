@@ -53,4 +53,4 @@ if [ -e dist-next/.fertig ]; then
 else
     echo "Fertig: Potoo nutzt jetzt Chromium $version."
 fi
-echo "Nicht vergessen: Cargo.toml und Cargo.lock haben sich geändert (git commit)."
+git diff --quiet -- Cargo.lock browser/Cargo.toml || echo "Nicht vergessen: Cargo.toml und Cargo.lock haben sich geändert (git commit)."
