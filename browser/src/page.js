@@ -171,7 +171,8 @@
         const mini = doc.pictureInPictureElement === video;
         tell('video', stringify({ playing: !video.paused && !video.ended, loud: !video.muted && video.volume > 0, area: area(video), mini }));
     }
-    const on = (name, run) => addEventListener(name, event => { if (event.target instanceof HTMLVideoElement) run(event.target); }, { capture: true, passive: true });
+    // Only what really happened: a page could fire these itself.
+    const on = (name, run) => addEventListener(name, event => { if (event.isTrusted && event.target instanceof HTMLVideoElement) run(event.target); }, { capture: true, passive: true });
     on('playing', v => { if (!(video && doc.pictureInPictureElement === video) && area(v) >= 30000) video = v; if (v === video) report(); });
     for (const name of ['pause', 'ended', 'volumechange', 'enterpictureinpicture']) on(name, v => { if (v === video || name[1] === 'n') { video = v; report(); } });
     on('leavepictureinpicture', v => {

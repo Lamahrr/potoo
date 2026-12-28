@@ -901,6 +901,12 @@ await test('mini window: by itself when changing tabs, and back to the tab', asy
 await test('mini window: a player of another site inside the page', async () => {
     await act({ action: 'set', name: 'autoMini', value: false }); await go(`/einbetten?${encodeURIComponent(`http://andere.example:${sitePort}/video`)}`); await video('video'); await sleep(5500); await shell(`$('mini').click(); 0`); await video('mini'); await shell(`$('mini').click(); 0`); await video('video');
 });
+await test('mini window: a page cannot pull its tab forward by itself', async () => {
+    await go('/video'); await video('video'); await act({ action: 'go', url: site + '/zwei', newTab: true }); await sleep(800); const front = (await state()).active;
+    equal(await evaluate(at('/video'), `v.paused`), false);
+    await evaluate(at('/video'), `for (const name of ['enterpictureinpicture', 'leavepictureinpicture']) v.dispatchEvent(new Event(name)); 0`);
+    await sleep(1500); equal((await state()).active, front);
+});
 }
 if (part === 'erweiterungen') {
 const x = (...args) => execFileSync('xdotool', args.map(String));

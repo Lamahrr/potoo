@@ -8,6 +8,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     sync::{LazyLock, Mutex},
+    time::{Duration, Instant},
 };
 
 /// Messages from and to page.js.
@@ -15,6 +16,9 @@ pub const HEARD_MESSAGE: &str = "potoo-page-heard";
 pub const TELL_MESSAGE: &str = "potoo-page";
 
 const FILE: &str = "hidden.json";
+/// Rules for one site at most, and the most text for them. Every page process reads them all.
+const MOST_RULES: usize = 300;
+const MOST_TEXT: usize = 64 * 1024;
 
 /// The rules of page.js for each site. Page processes know those from when the browser started, so
 /// that nothing flashes up, and are told of changes with every page.
@@ -39,7 +43,12 @@ struct Video {
 struct Page {
     /// How many rules there were when the user began choosing, and how many there are now
     picking: Option<(usize, usize)>,
+    /// The user started choosing with Potoo. Without that, a page may not save rules: it could
+    /// otherwise fill the file that every page process reads.
+    asked: bool,
     videos: Vec<Video>,
+    /// When a video came back from the mini window. Only then may the page bring its tab forward.
+    left_mini: Option<Instant>,
 }
 
 static PAGES: LazyLock<Mutex<HashMap<i32, Page>>> = LazyLock::new(Default::default);
@@ -97,14 +106,19 @@ pub fn heard(browser: &Browser, frame: &Frame, private: bool, message: &ProcessM
     let list = message.argument_list()?;
     let [what, data] = [0, 1].map(|at| CefString::from(&list.string(at)).to_string());
     let id = browser.identifier();
+    // Only what the user started, and only on the page itself
+    let asked = || frame.is_main() != 0 && with(id, |page| page.asked);
     match &*what {
-        "picking" => {
+        "picking" if asked() => {
             let count = data.parse().ok()?;
             with(id, |page| page.picking = Some((count, count)));
         }
-        "picked" => with(id, |page| page.picking = None),
-        "rules" => {
+        "picked" => with(id, |page| (page.picking, page.asked) = (None, false)),
+        "rules" if asked() => {
             let list: Vec<Value> = serde_json::from_str(&data).ok()?;
+            if list.len() > MOST_RULES || data.len() > MOST_TEXT {
+                return None;
+            }
             with(id, |page| {
                 if let Some((_, count)) = &mut page.picking {
                     *count = list.len();
@@ -126,11 +140,15 @@ pub fn heard(browser: &Browser, frame: &Frame, private: bool, message: &ProcessM
                 mini: flag("mini"),
             };
             with(id, |page| {
+                if !video.mini && page.videos.iter().any(|other| other.name == video.name && other.mini) {
+                    page.left_mini = Some(Instant::now());
+                }
                 page.videos.retain(|other| other.name != video.name);
                 page.videos.push(video);
             });
         }
-        "back" => shell::show_tab_of(browser),
+        // "Back to the tab" in the mini window, not whenever a page likes
+        "back" if with(id, |page| page.left_mini.take().is_some_and(|at| at.elapsed() < Duration::from_secs(3))) => shell::show_tab_of(browser),
         _ => return None,
     }
     shell::render();
@@ -179,6 +197,7 @@ pub fn describe_hidden() -> Vec<Value> {
 
 pub fn pick(browser: &Browser) {
     if let Some(frame) = browser.main_frame().filter(|frame| url(frame).starts_with("http")) {
+        with(browser.identifier(), |page| page.asked = true);
         tell(&frame, "pick", "");
     }
 }
@@ -189,7 +208,7 @@ pub fn answer(browser: &Browser, answer: &str) {
         tell(&frame, "undo", "");
     } else {
         tell(&frame, "done", "");
-        with(browser.identifier(), |page| page.picking = None);
+        with(browser.identifier(), |page| (page.picking, page.asked) = (None, false));
     }
 }
 
