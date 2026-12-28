@@ -170,6 +170,17 @@ await test('the sidebar opens above the page without touching it', async () => {
     execFileSync('xdotool', ['mousemove', '28', '400', 'sleep', '0.19', 'mousemove', '700', '400']); await sleep(800); equal(await visible(), false);
     equal(await page('resizes.join()'), '');
 });
+await test('follows the system from light to dark and back, also after a private tab', async () => {
+    const dark = () => shell(`matchMedia('(prefers-color-scheme: dark)').matches`);
+    const system = scheme => fs.writeFileSync(`${data}/scheme`, scheme);
+    await until('light at first', async () => await dark() === false, 4000);
+    system('1'); await until('dark', async () => await dark() === true, 4000);
+    const before = (await state()).active;
+    await act({ action: 'go', url: `${site}/geheim`, newTab: true, private: true }); await sleep(800); await act({ action: 'closeTab', id: (await state()).active }); await sleep(500);
+    await act({ action: 'select', id: before }); await sleep(300);
+    system('2'); await until('light again', async () => await dark() === false, 4000);
+    equal(await page(`matchMedia('(prefers-color-scheme: dark)').matches`), false);
+});
 await test('closing the window asks while downloading', async () => {
     await load('/file/Urlaubsvideo.mp4?300'); await reaches('Urlaubsvideo.mp4', 'running'); await sleep(1500);
     await shell('0'); picture('8-download');

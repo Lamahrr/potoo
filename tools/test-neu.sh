@@ -38,6 +38,8 @@ END
     local bus bus_pid notes; exec {bus_out}< <(exec dbus-daemon --config-file=tools/stiller-bus.conf --nofork --print-address=1); bus_pid=$!
     read -r bus <&"$bus_out"; DBUS_SESSION_BUS_ADDRESS=$bus python3 tools/meldungen.py > "$data/notifications" & notes=$!
     local stores=; [ "$name" = anmelden ] && { DBUS_SESSION_BUS_ADDRESS=$bus python3 tools/schluesselbund.py > "$data/keyring" & stores=$!; }
+    # The desktop says "light"; the tests switch it over by writing into the file
+    echo 2 > "$data/scheme"; DBUS_SESSION_BUS_ADDRESS=$bus python3 tools/portal.py "$data/scheme" > "$data/portal" & stores="$stores $!"
     # "englisch" runs on an English system, the rest on a German one.
     local language=(LANG=de_DE.UTF-8 LANGUAGE=de); [ "$name" = englisch ] && language=(LANG=en_US.UTF-8 LANGUAGE=en)
     # "erweiterungen" gets the two test extensions.

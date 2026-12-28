@@ -535,6 +535,8 @@ fn apply_theme(dark: bool) {
     }
     let color = if dark { [0x0E, 0x0E, 0x10] } else { [0xF3, 0xF3, 0xF5] }; // --bg in shell.css
     window.set_background_color(u32::from_be_bytes([0xFF, color[0], color[1], color[2]]));
+    // Chrome's own parts (side panels, bars) too, also after a private tab, see "set" below
+    window.theme_changed();
     let corners = (0..4)
         .filter_map(|corner| {
             let button = label_button_create(Some(&mut CornerDelegate::new(())), None)?;
