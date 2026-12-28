@@ -104,8 +104,13 @@ fn main() {
         std::ptr::null_mut(),
     );
     if started != 1 {
-        // Also happens when a running instance took over this launch.
-        std::process::exit(get_exit_code());
+        // Also happens when a running instance took over this launch. All is well then, and any other
+        // code has the desktop note down a failed program.
+        const TAKEN_OVER: i32 = 24; // CEF_RESULT_CODE_NORMAL_EXIT_PROCESS_NOTIFIED
+        std::process::exit(match get_exit_code() {
+            TAKEN_OVER => 0,
+            code => code,
+        });
     }
     run_message_loop();
     shutdown();

@@ -10,6 +10,7 @@ GO = '/tmp/potoo-clip-go'
 FULL = '1280:820:0:20'
 # scene: crop of the 1280x860 screen, second shown as the still picture (counted in the finished clip)
 SCENES = {'suche': (FULL, 3.2), 'erweiterungen': (FULL, 4.5), 'einstellungen': (FULL, 2.5),
+          'schild': (FULL, 2.0),
           'jagd': ('640:410:0:20', 1.6), 'pizza': ('800:512:268:150', 3.0), 'katze': ('800:512:268:150', 2.6)}
 
 

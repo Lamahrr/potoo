@@ -75,6 +75,9 @@ elif scene == 'einstellungen':
     glide(700, 600, 0.5)
     for _ in range(6): click(5); wait(0.12)
     wait(1.4)
+elif scene == 'schild':      # only a still, for the store
+    go(KIOSK + '/#ruhig'); wait(5)     # without the newsletter box
+    action(); glide(28, 640, 0.6); glide(110, 560, 0.5); wait(2.5)
 elif scene == 'jagd':
     action(); wait(0.5)
     go(KIOSK + '/'); wait(3.4); key('ctrl+r'); wait(3.6)     # two helpings
