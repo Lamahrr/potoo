@@ -4,7 +4,7 @@
 # POTOO_DIST tests another build folder, such as dist-next.
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p target/shots
-[ $# = 0 ] && set -- fenster fragen suche bibliothek komfort vogel anmelden seiten englisch
+[ $# = 0 ] && set -- fenster fragen suche bibliothek komfort vogel anmelden seiten englisch erweiterungen
 
 part() {
     local name=$1 number=$2 data=$PWD/target/testneu-$1 log=target/test-neu-$1 screen browser tests result
@@ -33,9 +33,11 @@ END
     read -r bus <&"$bus_out"; DBUS_SESSION_BUS_ADDRESS=$bus python3 tools/meldungen.py > "$data/notifications" & notes=$!
     # "englisch" runs on an English system, the rest on a German one.
     local language=(LANG=de_DE.UTF-8 LANGUAGE=de); [ "$name" = englisch ] && language=(LANG=en_US.UTF-8 LANGUAGE=en)
+    # "erweiterungen" gets the two test extensions.
+    local extensions=(); [ "$name" = erweiterungen ] && extensions=(--disable-features=DisableLoadExtensionCommandLineSwitch "--load-extension=$PWD/tools/testerweiterungen/seitenleiste,$PWD/tools/testerweiterungen/popup")
     local start=(env -u WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS="$bus" PATH="$data/bin:$PATH" DISPLAY="$display" HOME="$data/home" XDG_CONFIG_HOME="$data/config" XDG_DATA_HOME="$data" XDG_CACHE_HOME="$data/cache" POTOO_DEBUG=1
         "${language[@]}"
-        "${POTOO_DIST:-dist}"/potoo-browser --neu --ozone-platform=x11)
+        "${POTOO_DIST:-dist}"/potoo-browser --neu --ozone-platform=x11 "${extensions[@]}")
     "${start[@]}" --remote-debugging-port=$port --host-resolver-rules='MAP *.example 127.0.0.1' \
         --use-fake-device-for-media-stream --unsafely-treat-insecure-origin-as-secure=http://potoo-test.example:$((port + 1)) > "$log.log" 2>&1 & browser=$!
     distrobox enter browserdev -- env DISPLAY="$display" timeout 120 node tools/e2e-neu.mjs "$name" $port "$data" "$PWD/target/shots" & tests=$!

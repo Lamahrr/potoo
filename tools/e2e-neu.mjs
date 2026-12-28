@@ -902,5 +902,37 @@ await test('mini window: a player of another site inside the page', async () => 
     await act({ action: 'set', name: 'autoMini', value: false }); await go(`/einbetten?${encodeURIComponent(`http://andere.example:${sitePort}/video`)}`); await video('video'); await sleep(5500); await shell(`$('mini').click(); 0`); await video('mini'); await shell(`$('mini').click(); 0`); await video('video');
 });
 }
+if (part === 'erweiterungen') {
+const x = (...args) => execFileSync('xdotool', args.map(String));
+// The id of a test extension, from its background script.
+const id = async script => (await until(script, async () => (await list()).find(t => t.url.endsWith('/' + script)))).url.split('/')[2];
+const panel = expression => evaluate(url => url.endsWith('/panel.html'), expression);
+const open = async () => (await list()).some(t => t.url.endsWith('/panel.html'));
+const side = await id('sw.js'), popup = await id('hinter.js');
+
+await test('side panel: opens next to the page and sees its tab', async () => {
+    await act({ action: 'extensionButton', id: side });
+    await until('panel', open);
+    await until('tab title', async () => await panel(`document.getElementById('tab')?.textContent`).catch(() => '') === 'Start'); await sleep(400); picture('80-seitenleiste');
+});
+await test('side panel: clicks reach it', async () => {
+    x('mousemove', 1050, 400, 'click', 1); await until('click', async () => await panel('clicks') > 0, 3000);
+});
+await test('side panel: X in its header closes it (Chrome draws the header itself)', async () => {
+    x('mousemove', 1248, 60); await sleep(300); x('click', 1);
+    await until('closed', async () => !await open(), 4000);
+    await page(`window.clicks = 0; addEventListener('mousedown', () => clicks++); 0`); x('mousemove', 500, 400, 'click', 1); await sleep(300); equal(await page('clicks'), 1);
+});
+await test('side panel: the button opens it again', async () => {
+    await act({ action: 'extensionButton', id: side }); await until('panel', open);
+    await act({ action: 'extensionButton', id: side }); await until('closed', async () => !await open(), 4000);
+});
+await test('popup: opens and sees its tab, Esc closes it', async () => {
+    const shown = async () => (await list()).some(t => t.url.endsWith('/popup.html'));
+    await act({ action: 'extensionButton', id: popup }); await until('popup', shown);
+    await until('tab title', async () => await evaluate(url => url.endsWith('/popup.html'), `document.getElementById('tab')?.textContent`).catch(() => '') === 'Start'); picture('81-popup');
+    x('key', 'Escape'); await until('popup closed', async () => !await shown(), 4000);
+});
+}
 console.log(failed ? `${failed} FAILED` : 'ALL OK');
 process.exit(failed ? 1 : 0);

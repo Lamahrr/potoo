@@ -1,0 +1,5 @@
+{ "manifest_version": 3, "name": "Seitenprobe", "version": "1",
+  "permissions": ["tabs", "sidePanel"],
+  "side_panel": { "default_path": "panel.html" },
+  "action": { "default_title": "Seitenprobe" },
+  "background": { "service_worker": "sw.js" } }

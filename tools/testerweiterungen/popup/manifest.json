@@ -1,0 +1,4 @@
+{ "manifest_version": 3, "name": "Popupprobe", "version": "1",
+  "permissions": ["tabs"],
+  "action": { "default_title": "Popupprobe", "default_popup": "popup.html" },
+  "background": { "service_worker": "hinter.js" } }
