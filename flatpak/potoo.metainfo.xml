@@ -44,19 +44,22 @@
   </branding>
   <screenshots>
     <screenshot type="default">
-      <caption>A weather site without ads, the blocker counts what it caught</caption>
+      <caption>A site without ads, the blocker counts what it caught</caption>
       <caption xml:lang="de">Eine Wetterseite ohne Werbung, der Blocker zählt mit, was er gefangen hat</caption>
-      <image>https://raw.githubusercontent.com/Lamahrr/potoo/v0.8/flatpak/screenshots/schild.png</image>
+      <image>https://raw.githubusercontent.com/Lamahrr/potoo/2cc819b507bc9d2abce4d9f7aee1984d4f23754e/flatpak/screenshots/schild-en.png</image>
+      <image xml:lang="de">https://raw.githubusercontent.com/Lamahrr/potoo/v0.8/flatpak/screenshots/schild.png</image>
     </screenshot>
     <screenshot>
       <caption>The floating search box with suggestions from your history</caption>
       <caption xml:lang="de">Das schwebende Suchfeld mit Vorschlägen aus dem Verlauf</caption>
-      <image>https://raw.githubusercontent.com/Lamahrr/potoo/v0.8/flatpak/screenshots/suche.png</image>
+      <image>https://raw.githubusercontent.com/Lamahrr/potoo/2cc819b507bc9d2abce4d9f7aee1984d4f23754e/flatpak/screenshots/suche-en.png</image>
+      <image xml:lang="de">https://raw.githubusercontent.com/Lamahrr/potoo/v0.8/flatpak/screenshots/suche.png</image>
     </screenshot>
     <screenshot>
       <caption>All settings on one page</caption>
       <caption xml:lang="de">Alle Einstellungen auf einer Seite</caption>
-      <image>https://raw.githubusercontent.com/Lamahrr/potoo/v0.8/flatpak/screenshots/einstellungen.png</image>
+      <image>https://raw.githubusercontent.com/Lamahrr/potoo/2cc819b507bc9d2abce4d9f7aee1984d4f23754e/flatpak/screenshots/einstellungen-en.png</image>
+      <image xml:lang="de">https://raw.githubusercontent.com/Lamahrr/potoo/v0.8/flatpak/screenshots/einstellungen.png</image>
     </screenshot>
   </screenshots>
   <categories>
