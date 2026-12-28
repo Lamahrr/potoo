@@ -81,7 +81,6 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
-    <!-- Date and tag v0.8 still to set at release -->
     <release version="0.8" date="2026-12-28">
       <description>
         <ul>
