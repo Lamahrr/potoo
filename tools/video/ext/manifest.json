@@ -1,0 +1,3 @@
+{ "manifest_version": 3, "name": "__MSG_name__", "default_locale": "en", "version": "1.0", "permissions": ["sidePanel", "tabs"],
+  "side_panel": { "default_path": "panel.html" }, "action": { "default_title": "__MSG_name__" },
+  "icons": { "32": "icon.png", "128": "icon.png" }, "background": { "service_worker": "sw.js" } }
