@@ -2,17 +2,109 @@
 <component type="desktop-application">
   <id>io.github.lamahrr.Potoo</id>
   <name>Potoo</name>
-  <summary>Blends in. Blocks ads.</summary>
-  <summary xml:lang="de">Blends in. Blocks ads. Der Browser mit eingebautem Werbeblocker</summary>
+  <summary>Web browser that eats the ads</summary>
+  <summary xml:lang="de">Webbrowser, der die Werbung frisst</summary>
+  <developer id="io.github.lamahrr">
+    <name>Lamahr</name>
+  </developer>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <description>
-    <p>A Chromium browser with an ad blocker built in, and a bird that catches the ads.</p>
-    <p xml:lang="de">Ein Chromium-Browser mit eingebautem Werbeblocker und einem Vogel, der die Werbung fängt.</p>
+    <p>Potoo is a Chromium browser with an ad blocker built in and a night bird that catches the ads. Sites work like in Chrome, and extensions from the Chrome Web Store work too.</p>
+    <p xml:lang="de">Potoo ist ein Chromium-Browser mit eingebautem Werbeblocker und einem Nachtvogel, der die Werbung fängt. Seiten laufen wie in Chrome, Erweiterungen aus dem Chrome Web Store auch.</p>
+    <ul>
+      <li>Blocks ads and trackers with Brave's blocker engine and 33 filter lists, plus uBlock Origin's scripts for sites like YouTube</li>
+      <li xml:lang="de">Blockt Werbung und Tracker mit Braves Blocker-Engine und 33 Filterlisten, dazu Skripte von uBlock Origin für Seiten wie YouTube</li>
+      <li>Turns the blocker off for one site with a single click</li>
+      <li xml:lang="de">Schaltet den Blocker mit einem Klick für eine einzelne Seite ab</li>
+      <li>A floating search box that suggests open tabs, bookmarks and history without sending what you type anywhere</li>
+      <li xml:lang="de">Ein schwebendes Suchfeld, das offene Tabs, Lesezeichen und Verlauf vorschlägt, ohne das Getippte irgendwohin zu schicken</li>
+      <li>Saves passwords encrypted on your computer and takes them over from Brave</li>
+      <li xml:lang="de">Speichert Passwörter verschlüsselt auf deinem Rechner und übernimmt sie aus Brave</li>
+      <li>Removes cookie banners and other annoyances for good with a click</li>
+      <li xml:lang="de">Entfernt Cookie-Banner und anderes Störendes per Klick dauerhaft</li>
+      <li>Tabs you don't look at go to sleep and free memory</li>
+      <li xml:lang="de">Tabs, die du nicht ansiehst, legen sich schlafen und geben Speicher frei</li>
+      <li>No account, no crypto, no telemetry</li>
+      <li xml:lang="de">Kein Konto, keine Krypto, keine Telemetrie</li>
+    </ul>
+    <p>The bird follows your mouse, lives by your clock and has a few surprises. If you prefer it calm, turn off “Antics” in the settings.</p>
+    <p xml:lang="de">Der Vogel schaut deiner Maus nach, lebt nach deiner Uhr und hat ein paar Überraschungen auf Lager. Wer es ruhiger mag, schaltet in den Einstellungen „Faxen machen“ aus.</p>
   </description>
   <launchable type="desktop-id">io.github.lamahrr.Potoo.desktop</launchable>
+  <url type="homepage">https://github.com/Lamahrr/potoo</url>
+  <url type="bugtracker">https://github.com/Lamahrr/potoo/issues</url>
+  <url type="vcs-browser">https://github.com/Lamahrr/potoo</url>
+  <!-- Ko-fi, as soon as there is a link:
+  <url type="donation">https://ko-fi.com/…</url>
+  -->
+  <branding>
+    <color type="primary" scheme_preference="light">#c9b8ff</color>
+    <color type="primary" scheme_preference="dark">#2b1f5c</color>
+  </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>A weather site without ads, the blocker counts what it caught</caption>
+      <caption xml:lang="de">Eine Wetterseite ohne Werbung, der Blocker zählt mit, was er gefangen hat</caption>
+      <image>https://raw.githubusercontent.com/Lamahrr/potoo/v0.8/flatpak/screenshots/schild.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The floating search box with suggestions from your history</caption>
+      <caption xml:lang="de">Das schwebende Suchfeld mit Vorschlägen aus dem Verlauf</caption>
+      <image>https://raw.githubusercontent.com/Lamahrr/potoo/v0.8/flatpak/screenshots/suche.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>All settings on one page</caption>
+      <caption xml:lang="de">Alle Einstellungen auf einer Seite</caption>
+      <image>https://raw.githubusercontent.com/Lamahrr/potoo/v0.8/flatpak/screenshots/einstellungen.png</image>
+    </screenshot>
+  </screenshots>
+  <categories>
+    <category>Network</category>
+    <category>WebBrowser</category>
+  </categories>
+  <keywords>
+    <keyword>browser</keyword>
+    <keyword>web</keyword>
+    <keyword>adblock</keyword>
+    <keyword>chromium</keyword>
+  </keywords>
+  <provides>
+    <binary>potoo</binary>
+  </provides>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.7" date="2026-12-21"/>
+    <!-- Date and tag v0.8 still to set at release -->
+    <release version="0.8" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Pin extensions to the toolbar, their popup or side panel opens next to the page</li>
+          <li>Tabs sleep like in Chrome and wake with a click</li>
+          <li>Clicks reach Chrome's own panels again, so side panels close with their X</li>
+          <li>New surprises from the bird</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.7" date="2026-12-27">
+      <description>
+        <ul>
+          <li>English interface</li>
+          <li>Flatpak</li>
+          <li>Real Chrome tabs, so extensions work with them</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.6" date="2026-12-21">
+      <description>
+        <p>Own Chromium build with H.264, so Twitch and X play their videos.</p>
+      </description>
+    </release>
   </releases>
 </component>
