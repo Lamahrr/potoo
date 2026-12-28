@@ -23,7 +23,7 @@ if (EN) {
         'Potoo merkt sich hier nichts: kein Verlauf, und die Cookies sind weg, sobald du den letzten privaten Tab schließt. Websites und dein Netzwerk sehen dich trotzdem.':
             'Potoo keeps nothing here: no history, and the cookies are gone once you close the last private tab. Websites and your network still see you.',
         'Verlauf': 'History', 'Passwörter': 'Passwords', 'Erweiterungen': 'Extensions', 'Durchsuchen': 'Search', 'Schließen (Esc)': 'Close (Esc)',
-        'Aus Brave übernehmen': 'Import from Brave', 'Aus CSV-Datei': 'From CSV file', 'Sperren': 'Lock', 'Neu': 'New',
+        'Aus anderem Browser': 'From another browser', 'Aus CSV-Datei': 'From CSV file', 'Sperren': 'Lock', 'Neu': 'New',
         'Erweiterungen suchen': 'Find extensions', 'Verlauf löschen': 'Clear history',
         'Willkommen bei Potoo': 'Welcome to Potoo', 'Der Werbeblocker läuft schon. Wenn du magst, noch schnell:': 'The ad blocker is already on. If you like, two quick things:',
         'Als Standardbrowser festlegen': 'Make Potoo the default browser', 'Los geht’s': 'Let’s go', 'Alles Weitere steckt hinter': 'Everything else is behind',

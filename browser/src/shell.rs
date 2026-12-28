@@ -1610,7 +1610,7 @@ fn act(message: &Value) -> Option<()> {
             let (old, new) = (message["old"].as_str()?.to_owned(), message["new"].as_str()?.to_owned());
             in_background(move || format!("shell.masterSet({}, {})", vault::set_master(&old, &new), !new.is_empty()));
         }
-        "importPasswords" => run(&format!("shell.passwordsImported({})", json!(vault::import_brave()))),
+        "importPasswords" => in_background(|| format!("shell.passwordsImported({})", json!(vault::import_browsers()))),
         "importCsv" => {
             let host = with(|shell| shell.view.clone())?.browser()?.host()?;
             let mut kinds = CefStringList::new();
@@ -1654,7 +1654,7 @@ fn act(message: &Value) -> Option<()> {
         }
         "editBookmark" => bookmarks::edit(message["url"].as_str()?, message["title"].as_str()?, message["folder"].as_str()?),
         "renameFolder" => bookmarks::rename_folder(message["from"].as_str()?, message["to"].as_str()?),
-        "importBrave" => run(&format!("shell.imported({})", json!(bookmarks::import_brave()))),
+        "importBrave" => run(&format!("shell.imported({})", json!(bookmarks::import_all()))),
         "openFind" => find_in_page(),
         "find" => {
             let host = active_browser()?.host()?;

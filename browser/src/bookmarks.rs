@@ -131,8 +131,9 @@ fn profiles(folders: [&'static str; 2]) -> impl Iterator<Item = PathBuf> {
         .filter(|path| path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n == "Default" || n.starts_with("Profile ")))
 }
 
-pub fn brave_profiles() -> impl Iterator<Item = PathBuf> {
-    profiles(SOURCES[0].1)
+/// Every profile of every browser we know, with the browser's name as Chromium writes it.
+pub fn all_profiles() -> Vec<(&'static str, PathBuf)> {
+    SOURCES.iter().flat_map(|(name, folders)| profiles(*folders).map(move |path| (*name, path))).collect()
 }
 
 fn files(folders: [&'static str; 2]) -> Vec<PathBuf> {
@@ -142,11 +143,6 @@ fn files(folders: [&'static str; 2]) -> Vec<PathBuf> {
 /// The browsers on this computer that have bookmarks.
 pub fn sources() -> Vec<&'static str> {
     SOURCES.iter().filter(|(_, folders)| !files(*folders).is_empty()).map(|(name, _)| *name).collect()
-}
-
-/// Adds the bookmarks that Brave has and we do not. Returns how many, or `None` if Brave has none.
-pub fn import_brave() -> Option<usize> {
-    import(&files(SOURCES[0].1))
 }
 
 /// The same from every browser there is, for the welcome on the first start.

@@ -33,6 +33,11 @@ finish-args:
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.freedesktop.ScreenSaver
   - --talk-name=org.freedesktop.FileManager1
+  # Only when taking passwords over from Brave, Chrome or Chromium: their key is in the password store
+  # of the system (like org.chromium.Chromium)
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.kde.kwalletd5
+  - --talk-name=org.kde.kwalletd6
   - --own-name=org.mpris.MediaPlayer2.chromium.*
   # Before the program's own folder, so the extension's libffmpeg.so wins
   - --env=LD_LIBRARY_PATH=/app/potoo/codecs/lib

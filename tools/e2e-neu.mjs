@@ -774,11 +774,16 @@ await test('the page with the passwords', async () => {
     for (let i = 0; i < 2; i++) await shell(`document.querySelector('.secretRow .mini:last-child').click(); 0`); await sleep(400); equal((await vault()).count, 3);
     await shell(`$('filter').value = ''; $('filter').dispatchEvent(new Event('input')); 0`); await sleep(300);
 });
-await test('taking them over from Brave', async () => {
-    await shell(`$('importBrave').click(); 0`); await sleep(500); equal(await shell(`$('note').textContent`), 'Ein Passwort übernommen. Eins liegt im Passwortspeicher des Systems: In Brave exportieren, dann „Aus CSV-Datei“.');
-    await shell(`[...document.querySelectorAll('.secretRow')].find(r => r.textContent.includes('brave@')).querySelector('.show').click(); 0`); await sleep(300);
-    equal(await shell(`[...document.querySelectorAll('.secretRow')].find(r => r.textContent.includes('brave@')).querySelector('code').textContent`), 'Tagschläfer-42');
-    equal(fs.existsSync(`${data}/potoo-browser-neu/brave-logins.tmp`), false);
+await test('taking them over from Brave and Chrome, with the password stores of the system', async () => {
+    await shell(`$('importBrave').click(); 0`);
+    await until('imported', async () => (await shell(`$('note').textContent`)).includes('übernommen'), 5000);
+    equal(await shell(`$('note').textContent`), '3 Passwörter übernommen. Eins kam nicht aus dem Passwortspeicher des Systems: im Browser exportieren, dann „Aus CSV-Datei“.');
+    const shown = async user => { await shell(`[...document.querySelectorAll('.secretRow')].find(r => r.textContent.includes('${user}')).querySelector('.show').click(); 0`); await sleep(300); return shell(`[...document.querySelectorAll('.secretRow')].find(r => r.textContent.includes('${user}')).querySelector('code').textContent`); };
+    equal(await shown('brave@'), 'Tagschläfer-42'); equal(await shown('kw'), 'Ast-im-Wind-3'); equal(await shown('chrome@'), 'Nachtfalter-7');
+    equal(fs.existsSync(`${data}/potoo-browser-neu/import-logins.tmp`), false);
+    // Brave's key from KWallet, Chrome's from the Secret Service after KWallet had none, each asked once
+    const asked = fs.readFileSync(`${data}/keyring`, 'utf8');
+    equal(asked.match(/kwallet read/g).length, 2); equal(asked.match(/secrets search/g).length, 1); equal(asked.includes('secrets close'), true);
 });
 await test('master password: set, lock, wrong, right, remove', async () => {
     const set = (...words) => shell(`(f => { [...f.querySelectorAll('input')].forEach((e, i) => e.value = ${JSON.stringify(words)}[i]); f.requestSubmit(); })(document.querySelector('.master')); 0`);
@@ -787,7 +792,7 @@ await test('master password: set, lock, wrong, right, remove', async () => {
     await shell(`$('lockNow').click(); 0`); await sleep(400); equal((await vault()).state, 'locked'); picture('56-gesperrt');
     await act({ action: 'go', url: `${site}/konto` }); await shell('closeLibrary(); 0'); await sleep(1500); await waits('locked'); await answer('allow'); await sleep(600);
     type('falsch'); key('Return'); await sleep(1200); equal((await vault()).state, 'locked'); key('ctrl+a'); type('langes wort'); key('Return'); await sleep(1200); equal((await vault()).state, 'open');
-    await set('falsch', '', ''); await sleep(1200); equal((await vault()).master, true); await set('langes wort', '', ''); await sleep(1200); equal((await vault()).master, false); equal((await vault()).count, 4);
+    await set('falsch', '', ''); await sleep(1200); equal((await vault()).master, true); await set('langes wort', '', ''); await sleep(1200); equal((await vault()).master, false); equal((await vault()).count, 6);
     await shell('closeLibrary(); 0'); await waits('fill');
 });
 fs.writeFileSync(`${data}/expected`, JSON.stringify((await vault()).count));

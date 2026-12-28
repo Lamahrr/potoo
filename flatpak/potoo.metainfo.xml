@@ -19,8 +19,8 @@
       <li xml:lang="de">Schaltet den Blocker mit einem Klick für eine einzelne Seite ab</li>
       <li>A floating search box that suggests open tabs, bookmarks and history without sending what you type anywhere</li>
       <li xml:lang="de">Ein schwebendes Suchfeld, das offene Tabs, Lesezeichen und Verlauf vorschlägt, ohne das Getippte irgendwohin zu schicken</li>
-      <li>Saves passwords encrypted on your computer and takes them over from Brave</li>
-      <li xml:lang="de">Speichert Passwörter verschlüsselt auf deinem Rechner und übernimmt sie aus Brave</li>
+      <li>Saves passwords encrypted on your computer and takes them over from Brave and Chrome</li>
+      <li xml:lang="de">Speichert Passwörter verschlüsselt auf deinem Rechner und übernimmt sie aus Brave und Chrome</li>
       <li>Removes cookie banners and other annoyances for good with a click</li>
       <li xml:lang="de">Entfernt Cookie-Banner und anderes Störendes per Klick dauerhaft</li>
       <li>Tabs you don't look at go to sleep and free memory</li>
@@ -86,6 +86,8 @@
       <description>
         <ul>
           <li>Pin extensions to the toolbar, their popup or side panel opens next to the page</li>
+          <li>Takes passwords over from Chrome too, also those in KWallet or the GNOME keyring</li>
+          <li>No second title bar on Wayland</li>
           <li>Tabs sleep like in Chrome and wake with a click</li>
           <li>Clicks reach Chrome's own panels again, so side panels close with their X</li>
           <li>New surprises from the bird</li>

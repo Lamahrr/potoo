@@ -130,8 +130,8 @@ const shell = globalThis.shell = {
         if (of === view && query === $('filter').value) renderLibrary(list, more);
     },
     imported(count) {
-        $('note').textContent = count === null ? T('In Brave sind keine Lesezeichen gespeichert.', 'Brave has no bookmarks saved.')
-            : count === 0 ? T('Alle Lesezeichen aus Brave sind schon da.', 'All bookmarks from Brave are already here.')
+        $('note').textContent = count === null ? T('In Brave, Chrome und Chromium habe ich keine Lesezeichen gefunden.', 'I found no bookmarks in Brave, Chrome or Chromium.')
+            : count === 0 ? T('Alle Lesezeichen sind schon da.', 'All bookmarks are already here.')
             : count === 1 ? T('Ein Lesezeichen übernommen.', 'One bookmark imported.') : T(`${count} Lesezeichen übernommen.`, `${count} bookmarks imported.`);
         if (view) load();
     },
@@ -158,9 +158,10 @@ const shell = globalThis.shell = {
     passwordsImported(result) {
         const [count, locked] = result ?? [0, 0];
         load();
-        $('note').textContent = !result ? T('In Brave sind keine Passwörter gespeichert.', 'Brave has no passwords saved.')
-            : (count === 1 ? T('Ein Passwort übernommen.', 'One password imported.') : count ? T(`${count} Passwörter übernommen.`, `${count} passwords imported.`) : locked ? '' : T('Alle Passwörter aus Brave sind schon da.', 'All passwords from Brave are already here.'))
-            + (locked ? T(` ${locked === 1 ? 'Eins liegt' : `${locked} liegen`} im Passwortspeicher des Systems: In Brave exportieren, dann „Aus CSV-Datei“.`, ` ${locked === 1 ? 'One is' : `${locked} are`} in the system’s password store: export them in Brave, then “From CSV file”.`) : '');
+        $('importBrave').disabled = false;
+        $('note').textContent = !result ? T('In Brave, Chrome und Chromium habe ich keine Passwörter gefunden.', 'I found no passwords in Brave, Chrome or Chromium.')
+            : (count === 1 ? T('Ein Passwort übernommen.', 'One password imported.') : count ? T(`${count} Passwörter übernommen.`, `${count} passwords imported.`) : locked ? '' : T('Alle Passwörter sind schon da.', 'All passwords are already here.'))
+            + (locked ? T(` ${locked === 1 ? 'Eins kam' : `${locked} kamen`} nicht aus dem Passwortspeicher des Systems: im Browser exportieren, dann „Aus CSV-Datei“.`, ` ${locked === 1 ? 'One' : locked} could not be taken from the system’s password store: export ${locked === 1 ? 'it' : 'them'} in the browser, then “From CSV file”.`) : '');
     },
     csvImported(count) {
         load();
@@ -1011,7 +1012,11 @@ $('clearHistory').addEventListener('click', () => {
     send('clearHistory');
     load();
 });
-$('importBrave').addEventListener('click', () => send(view === 'passwords' ? 'importPasswords' : 'importBrave'));
+$('importBrave').addEventListener('click', () => {
+    // The password store of the system may ask first: say so, and only once.
+    if (view === 'passwords') { $('importBrave').disabled = true; $('note').textContent = T('Frage die anderen Browser …', 'Asking the other browsers …'); }
+    send(view === 'passwords' ? 'importPasswords' : 'importBrave');
+});
 $('store').addEventListener('click', () => leaveFor('https://chromewebstore.google.com/category/extensions', true));
 $('views').addEventListener('click', event => {
     const next = event.target.closest('button')?.dataset.view;

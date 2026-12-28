@@ -1,6 +1,6 @@
 //! The saved passwords: an encrypted file, with or without a master password. Knows nothing of pages.
 
-use crate::{bookmarks, state};
+use crate::{bookmarks, keyring, state};
 use aes::{
     Aes128,
     cipher::{Array, BlockCipherDecrypt},
@@ -8,7 +8,7 @@ use aes::{
 use chacha20poly1305::{ChaCha20Poly1305, KeyInit, aead::Aead};
 use serde_json::{Value, json};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     io::Write as _,
     os::unix::fs::OpenOptionsExt as _,
@@ -381,19 +381,23 @@ fn add(found: Vec<Login>) -> Option<usize> {
     })
 }
 
-/// How many were added, how many Brave has locked away in the keyring of the system. `None`: nothing there.
-pub fn import_brave() -> Option<(usize, usize)> {
+/// From Brave, Chrome and Chromium: how many were added, how many stayed locked in the password store
+/// of the system. `None`: nothing there. May ask the store, so not on the UI thread.
+pub fn import_browsers() -> Option<(usize, usize)> {
     let (mut found, mut locked) = (Vec::new(), 0);
-    for profile in bookmarks::brave_profiles() {
+    // The key of each browser, asked for once and only when it is needed
+    let mut keys: HashMap<&str, Option<[u8; 16]>> = HashMap::new();
+    for (browser, profile) in bookmarks::all_profiles() {
+        let mut key = || *keys.entry(browser).or_insert_with(|| keyring::safe_storage(browser).map(|password| keyring::key_of(&password)));
         for name in ["Login Data", "Login Data For Account"] {
             let path = profile.join(name);
             if path.is_file() {
-                match read_chromium(&path) {
+                match read_chromium(&path, &mut key) {
                     Ok((logins, other)) => {
                         found.extend(logins);
                         locked += other;
                     }
-                    Err(error) => eprintln!("potoo: cannot read the passwords of Brave: {error}"),
+                    Err(error) => eprintln!("potoo: cannot read the passwords of {browser}: {error}"),
                 }
             }
         }
@@ -404,18 +408,20 @@ pub fn import_brave() -> Option<(usize, usize)> {
     Some((add(found)?, locked))
 }
 
-fn read_chromium(path: &Path) -> Result<(Vec<Login>, usize), Box<dyn std::error::Error>> {
-    // Brave may be running and locks its file. The copy is as secret as the file itself.
+type Key<'a> = &'a mut dyn FnMut() -> Option<[u8; 16]>;
+
+fn read_chromium(path: &Path, key: Key) -> Result<(Vec<Login>, usize), Box<dyn std::error::Error>> {
+    // The browser may be running and locks its file. The copy is as secret as the file itself.
     let data = fs::read(path)?;
-    let copy = state::data_dir().join("brave-logins.tmp");
+    let copy = state::data_dir().join("import-logins.tmp");
     let _ = fs::remove_file(&copy);
     fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&copy)?.write_all(&data)?;
-    let result = read_copy(&copy);
+    let result = read_copy(&copy, key);
     fs::remove_file(copy)?;
     Ok(result?)
 }
 
-fn read_copy(path: &Path) -> rusqlite::Result<(Vec<Login>, usize)> {
+fn read_copy(path: &Path, key: Key) -> rusqlite::Result<(Vec<Login>, usize)> {
     let database = rusqlite::Connection::open(path)?;
     let mut query = database.prepare("SELECT signon_realm, username_value, password_value FROM logins WHERE blacklisted_by_user = 0 AND scheme = 0")?;
     let rows = query.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, Vec<u8>>(2)?)))?;
@@ -423,7 +429,7 @@ fn read_copy(path: &Path) -> rusqlite::Result<(Vec<Login>, usize)> {
     for row in rows {
         let (realm, user, secret) = row?;
         let Some(origin) = origin_of(&realm) else { continue };
-        match decrypt_chromium(&secret) {
+        match decrypt_chromium(&secret, key) {
             Some(password) => found.push(Login { origin, user, password, used: 0 }),
             None => locked += 1,
         }
@@ -431,14 +437,19 @@ fn read_copy(path: &Path) -> rusqlite::Result<(Vec<Login>, usize)> {
     Ok((found, locked))
 }
 
-/// Without a keyring, Chromium on Linux uses this key, the same for everyone.
-fn decrypt_chromium(secret: &[u8]) -> Option<String> {
+/// "v10": without a password store, Chromium on Linux uses this key, the same for everyone.
+/// "v11": the key comes from the password store of the system (`key`).
+fn decrypt_chromium(secret: &[u8], key: Key) -> Option<String> {
     const KEY: [u8; 16] = [0xfd, 0x62, 0x1f, 0xe5, 0xa2, 0xb4, 0x02, 0x53, 0x9d, 0xfa, 0x14, 0x7c, 0xa9, 0x27, 0x27, 0x78];
-    let secret = secret.strip_prefix(b"v10")?;
+    let (secret, key) = match secret.split_at_checked(3)? {
+        (b"v10", secret) => (secret, KEY),
+        (b"v11", secret) => (secret, key()?),
+        _ => return None,
+    };
     if secret.is_empty() || secret.len() % 16 != 0 {
         return None;
     }
-    let cipher = Aes128::new(&Array::from(KEY));
+    let cipher = Aes128::new(&Array::from(key));
     let (mut plain, mut before) = (Vec::with_capacity(secret.len()), [b' '; 16]);
     for block in secret.chunks_exact(16) {
         let block: [u8; 16] = block.try_into().ok()?;
@@ -565,9 +576,16 @@ mod tests {
     fn decrypts_like_chromium() {
         // openssl enc -aes-128-cbc with this key and an initial vector of spaces
         let secret = unhex("763130d7bbd5551125a6444cf1726686644de6").unwrap();
-        assert_eq!(decrypt_chromium(&secret).as_deref(), Some("Tagschläfer-42"));
-        assert_eq!(decrypt_chromium(b"v11abcdefghijklmnop"), None);
-        assert_eq!(decrypt_chromium(b"v10"), None);
+        let none = &mut || None;
+        assert_eq!(decrypt_chromium(&secret, none).as_deref(), Some("Tagschläfer-42"));
+        assert_eq!(decrypt_chromium(b"v11abcdefghijklmnop", none), None);
+        assert_eq!(decrypt_chromium(b"v10", none), None);
+        // The same text as v11, with a key from the store
+        let mut v11 = secret.clone();
+        v11[2] = b'1';
+        let other = &mut || Some(crate::keyring::key_of("peanuts"));
+        assert_eq!(decrypt_chromium(&v11, other).as_deref(), Some("Tagschläfer-42"));
+        assert_eq!(decrypt_chromium(&v11, &mut || Some([7; 16])), None);
     }
 
     #[test]
