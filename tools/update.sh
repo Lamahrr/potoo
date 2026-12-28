@@ -53,4 +53,7 @@ if [ -e dist-next/.fertig ]; then
 else
     echo "Fertig: Potoo nutzt jetzt Chromium $version."
 fi
-git diff --quiet -- Cargo.lock browser/Cargo.toml || echo "Nicht vergessen: Cargo.toml und Cargo.lock haben sich geändert (git commit)."
+# 5. The Flathub recipe to the same Chromium (only edits the file, does not build)
+python3 -I tools/flathub-versionen.py "$version" || echo "Flathub-Anleitung nicht angepasst, später: tools/flathub-versionen.py $version" >&2
+git diff --quiet -- Cargo.lock browser/Cargo.toml flatpak/flathub || echo "Nicht vergessen: Cargo.toml, Cargo.lock und die Flathub-Anleitung haben sich geändert (git commit)."
+echo "Danach wie immer: tools/flatpak.sh, flatpak make-current --user io.github.lamahrr.Potoo master, neue Version mit tools/version.sh save."
