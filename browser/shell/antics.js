@@ -67,7 +67,7 @@ function endFlight() {
 }
 
 // --- Blocked ads fly past as prey, into the beak of the bird in the corner ---
-const ADS = ['AD', '-50%', 'SALE', 'GRATIS', 'JETZT!', 'COOKIES?'];
+const ADS = ['AD', '-50%', 'SALE', T('GRATIS', 'FREE'), T('JETZT!', 'NOW!'), 'COOKIES?'];
 function hunt(corner, count) {
     const start = document.getElementById('place').getBoundingClientRect(), many = Math.min(count, 3);
     for (let i = 0; i < many; i++) {
