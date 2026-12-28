@@ -20,7 +20,30 @@ mod vault;
 
 use cef::*;
 
+/// Chromium keeps its own memory allocator off in CEF on Linux, so everything goes through glibc's,
+/// which gives each busy thread its own 64 MB area and keeps what was freed. Two areas and handing
+/// back large blocks right away: about a tenth less memory with ten tabs (STATUS.md, measured 28.12.).
+/// Page processes are forked from ours and inherit it.
+fn tame_malloc() {
+    unsafe extern "C" {
+        fn mallopt(param: std::ffi::c_int, value: std::ffi::c_int) -> std::ffi::c_int;
+    }
+    const M_TRIM_THRESHOLD: std::ffi::c_int = -1;
+    const M_MMAP_THRESHOLD: std::ffi::c_int = -3;
+    const M_ARENA_MAX: std::ffi::c_int = -8;
+    // SAFETY: plain settings of the C library, set before any other thread exists.
+    unsafe {
+        mallopt(M_ARENA_MAX, 2);
+        mallopt(M_MMAP_THRESHOLD, 128 * 1024);
+        mallopt(M_TRIM_THRESHOLD, 128 * 1024);
+    }
+}
+
 fn main() {
+    // POTOO_GLIBC_MALLOC=1 keeps glibc's defaults, to compare (tools/messen)
+    if std::env::var_os("POTOO_GLIBC_MALLOC").is_none() {
+        tame_malloc();
+    }
     // SAFETY: nothing else runs yet that could read the environment. Chromium names its windows after this.
     unsafe { std::env::set_var("CHROME_DESKTOP", format!("{}.desktop", state::APP_ID)) };
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);

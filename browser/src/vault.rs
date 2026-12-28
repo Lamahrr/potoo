@@ -60,7 +60,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn unhex(text: &str) -> Option<Vec<u8>> {
-    if !text.is_ascii() || text.len() % 2 != 0 {
+    if !text.is_ascii() || !text.len().is_multiple_of(2) {
         return None;
     }
     (0..text.len()).step_by(2).map(|at| u8::from_str_radix(&text[at..at + 2], 16).ok()).collect()
@@ -451,8 +451,7 @@ fn decrypt_chromium(secret: &[u8], key: Key) -> Option<String> {
     }
     let cipher = Aes128::new(&Array::from(key));
     let (mut plain, mut before) = (Vec::with_capacity(secret.len()), [b' '; 16]);
-    for block in secret.chunks_exact(16) {
-        let block: [u8; 16] = block.try_into().ok()?;
+    for &block in secret.as_chunks::<16>().0 {
         let mut out = Array::from(block);
         cipher.decrypt_block(&mut out);
         plain.extend(out.iter().zip(before).map(|(byte, before)| byte ^ before));
