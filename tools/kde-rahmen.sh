@@ -1,8 +1,8 @@
 #!/bin/bash
 # Two window rules for KDE. They show up in the system settings under "Window Rules" and only apply to
 # Potoo. Can be run again; "remove" takes them away. Uses the format of Plasma 6.8.
-# 1. KDE would add a title bar of its own above Potoo's: CEF asks for one on Wayland and has no way to
-#    turn that off.
+# 1. KDE would add a title bar of its own above Potoo's. Since the CEF patch of 28.12. Potoo no longer asks for one,
+#    so this rule is only needed for older versions.
 # 2. On Wayland, a program cannot keep its own window above the others, as the mini window for videos needs.
 set -euo pipefail
 # The program itself, and the Flatpak, whose windows carry its id

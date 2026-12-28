@@ -379,7 +379,7 @@ index 8e9f41a6a..926a403e2 100644
  
  void ChromeBrowserView::Destroyed() {
 diff --git a/libcef/browser/views/window_view.cc b/libcef/browser/views/window_view.cc
-index 9c030f0db..848dac75f 100644
+index 9c030f0db..a31369fc6 100644
 --- a/libcef/browser/views/window_view.cc
 +++ b/libcef/browser/views/window_view.cc
 @@ -46,11 +46,70 @@
@@ -453,10 +453,20 @@ index 9c030f0db..848dac75f 100644
  // Specialize ClientView to handle Widget-related events.
  class ClientViewEx : public views::ClientView {
    METADATA_HEADER(ClientViewEx, views::ClientView)
-@@ -665,6 +724,13 @@ void CefWindowView::CreateWidget(gfx::AcceleratedWidget parent_widget) {
+@@ -665,6 +724,23 @@ void CefWindowView::CreateWidget(gfx::AcceleratedWidget parent_widget) {
    widget->Init(std::move(params));
    widget->AddObserver(this);
  
++#if BUILDFLAG(IS_LINUX)
++  if (is_frameless_) {
++    // Without remove_standard_frame (see above) the window asks the desktop
++    // for a title bar of its own, and on Wayland KDE and GNOME draw one above
++    // the frameless window. Forcing the custom frame asks for none.
++    widget->set_frame_type(views::Widget::FrameType::kForceCustom);
++    widget->FrameTypeChanged();
++  }
++#endif
++
 +#if defined(USE_AURA)
 +  if (cef::ViewsTabbed()) {
 +    widget->GetNativeView()->SetEventTargeter(
@@ -467,7 +477,7 @@ index 9c030f0db..848dac75f 100644
    // |widget| should now be associated with |this|.
    DCHECK_EQ(widget, GetWidget());
    // |widget| must be top-level for focus handling to work correctly.
-@@ -931,6 +997,14 @@ CefRefPtr<CefOverlayController> CefWindowView::AddOverlayView(
+@@ -931,6 +1007,14 @@ CefRefPtr<CefOverlayController> CefWindowView::AddOverlayView(
    if (widget) {
      // Owned by the View hierarchy. Acts as a z-order reference for the overlay.
      auto overlay_host_view = AddChildView(std::make_unique<views::View>());
