@@ -18,9 +18,12 @@ echo '<title>V</title><video id=v></video>' > "$vid/index.html"
 distrobox enter browserdev -- Xvfb :$display -screen 0 1280x900x24 >/dev/null 2>&1 </dev/null &
 python3 -I tools/teilabruf.py $http "$vid" & server=$!
 sleep 2
-flatpak run --user --branch="${BRANCH:-master}" --no-documents-portal --nosocket=wayland --nosocket=pulseaudio --socket=x11 --env=DISPLAY=:$display \
+# Flatpak passes on the screen of whoever calls it. With --env=DISPLAY the window came up on the user's own one.
+env -u WAYLAND_DISPLAY DISPLAY=:$display flatpak run --user --branch="${BRANCH:-master}" --no-documents-portal --nosocket=wayland --nosocket=pulseaudio --socket=x11 \
     --filesystem="$data" --command=sh io.github.lamahrr.Potoo \
     -c "XDG_DATA_HOME='$data' exec /app/bin/potoo --ozone-platform=x11 --remote-debugging-port=$port about:blank" > target/flatpak-test.log 2>&1 </dev/null &
+for _ in $(seq 40); do window=$(distrobox enter browserdev -- env DISPLAY=:$display xdotool search --name . </dev/null 2>/dev/null); [ -n "$window" ] && break; sleep .5; done
+[ -n "$window" ] && echo "ok     the window is on the invisible screen" || { echo "FAILED the window is not on the invisible screen"; missing=1; }
 distrobox enter browserdev -- timeout 100 node tools/flatpak-test.mjs $port $http "$data" </dev/null; result=$?
 pkill -f -- "--remote-debugging-port=$port "; kill $server; pkill -f "Xvfb :$display "
-exit $result
+exit $((result + ${missing:-0}))
