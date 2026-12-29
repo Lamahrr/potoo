@@ -44,7 +44,13 @@ wrap_app! {
                 // In ours the whole browser crashes. Without it, websites use their normal sign-in.
                 let off = state::switch(command_line, "disable-features");
                 // AimEnabled: asks Google whether its AI may show up in Chrome's own address bar, which nobody sees here.
-                let off = if off.is_empty() { "FedCm,AimEnabled".to_owned() } else { format!("{off},FedCm,AimEnabled") };
+                let mut ours = "FedCm,AimEnabled".to_owned();
+                // WebGPU: NVIDIA's driver (620.85.02) crashes while a game builds its pipelines, and after a few
+                // crashes Chromium turns all 3D off until the next start. Without it, games use WebGL.
+                if std::path::Path::new("/proc/driver/nvidia/version").exists() {
+                    ours.push_str(",WebGPUService");
+                }
+                let off = if off.is_empty() { ours } else { format!("{off},{ours}") };
                 command_line.append_switch_with_value(Some(&"disable-features".into()), Some(&off.as_str().into()));
                 // Sleeping tabs keep their page object in Chromium, so CEF's browser for them stays.
                 let on = state::switch(command_line, "enable-features");

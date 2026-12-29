@@ -75,6 +75,9 @@ Text in the interface always comes in both languages: `T('de', 'en')` in JS, `st
 - Google hides where a hit leads (`/goto?url=…`). Only the shown address (`cite`) tells.
 - FedCM ("Sign in with Google" by the browser) crashes in Alloy tabs and is off.
 - uBlock's exceptions for CNAMEs apply to the bare host, hence `Shields::check_alias`.
+- WebGPU is off with an NVIDIA card (`app.rs`): `vkCreateGraphicsPipelines` crashes in driver 620.85.02, called from Dawn's
+  `CreatePipelineAsync`. Chromium then turns off WebGL too. Seen with the game Eat the Earth, 3 of 3 starts; off, 0 of 3.
+  Inside the Flatpak only `/proc/driver/nvidia/version` is visible, not `/sys/module/nvidia`.
 - Picture in picture needs a click in the page. The button passes one on through DevTools (`pages::open_mini`).
 
 **Tests**
