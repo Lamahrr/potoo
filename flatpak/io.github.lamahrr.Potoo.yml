@@ -1,6 +1,6 @@
 # Potoo as a Flatpak, built from the ready program (tools/flatpak.sh puts it into target/flatpak/stage).
-# The program brings a libffmpeg.so without H.264. The one with H.264 comes as an extension of its own
-# (io.github.lamahrr.Potoo.Codecs), which is never part of this package, like Chromium on Flathub.
+# The program brings a libffmpeg.so without H.264. That one asks the FFmpeg of the runtime
+# (org.freedesktop.Platform.codecs-extra, which Flatpak installs along with it) for H.264 and AAC.
 app-id: io.github.lamahrr.Potoo
 runtime: org.freedesktop.Platform
 runtime-version: '25.08'
@@ -34,20 +34,11 @@ finish-args:
   - --talk-name=org.kde.kwalletd5
   - --talk-name=org.kde.kwalletd6
   - --own-name=org.mpris.MediaPlayer2.chromium.*
-  # Before the program's own folder, so the extension's libffmpeg.so wins when it is there
-  - --env=LD_LIBRARY_PATH=/app/potoo/codecs/lib
-add-extensions:
-  io.github.lamahrr.Potoo.Codecs:
-    directory: potoo/codecs
-    add-ld-path: lib
-    no-autodownload: true
-    autodelete: true
 modules:
   - name: potoo
     buildsystem: simple
     build-commands:
       - cp -a potoo /app/potoo
-      - mkdir -p /app/potoo/codecs
       - install -Dm755 potoo.sh /app/bin/potoo
       - install -Dm644 potoo.svg /app/share/icons/hicolor/scalable/apps/io.github.lamahrr.Potoo.svg
       - install -Dm644 potoo.desktop /app/share/applications/io.github.lamahrr.Potoo.desktop
@@ -55,3 +46,13 @@ modules:
     sources:
       - type: dir
         path: ../target/flatpak/stage
+  # H.264 and AAC with the FFmpeg of the runtime (codecs/README.md)
+  - name: potoo-codecs
+    buildsystem: simple
+    build-commands:
+      - gcc $CFLAGS -Wall -fPIC -shared -fvisibility=hidden -o libpotoo-codecs.so bridge.c
+        $(pkg-config --cflags --libs libavcodec libavutil) -Wl,-z,defs
+      - install -Dm755 libpotoo-codecs.so /app/potoo/libpotoo-codecs.so
+    sources:
+      - type: dir
+        path: ../codecs

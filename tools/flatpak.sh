@@ -1,8 +1,7 @@
 #!/bin/bash
 # Builds Potoo as a Flatpak from dist/ and installs it for this user.
-#   tools/flatpak.sh            the program, with a libffmpeg.so without H.264
-#   tools/flatpak.sh codecs     also the H.264 extension, from our own CEF build: only for this computer
-# Result: target/flatpak/potoo.flatpak (without H.264, safe to pass on), installed as io.github.lamahrr.Potoo.
+# The libffmpeg.so in it has no H.264 of its own and uses the one of the Flatpak runtime (codecs/).
+# Result: target/flatpak/potoo.flatpak (safe to pass on), installed as io.github.lamahrr.Potoo.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 id=io.github.lamahrr.Potoo
@@ -21,11 +20,6 @@ cp tools/potoo.svg target/flatpak/stage/potoo.svg
 
 builder --user --install --force-clean --repo=target/flatpak/repo --state-dir=target/flatpak/state target/flatpak/build flatpak/$id.yml
 flatpak build-bundle target/flatpak/repo target/flatpak/potoo.flatpak $id
-echo "Paket: target/flatpak/potoo.flatpak (ohne H.264)"
+echo "Paket: target/flatpak/potoo.flatpak (ohne eigenen H.264-Decoder)"
 
-if [ "${1:-}" = codecs ]; then
-    mkdir -p target/flatpak/codecs && cp "$cef/libffmpeg.so" target/flatpak/codecs/libffmpeg.so
-    builder --user --install --force-clean --repo=target/flatpak/repo-codecs --state-dir=target/flatpak/state target/flatpak/build-codecs flatpak/$id.Codecs.yml
-    echo "H.264-Erweiterung installiert (nur für diesen Computer)"
-fi
 echo "Starten: flatpak run $id"

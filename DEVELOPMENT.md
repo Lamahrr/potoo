@@ -32,7 +32,7 @@ The Rust tests need the CEF folder: `CEF_PATH=$(cat .cef-path) cargo test -p pot
 
 Text in the interface always comes in both languages: `T('de', 'en')` in JS, `state::tr(de, en)` in Rust. The test group `englisch` reports leftover German.
 
-`libffmpeg.so` from a CEF with H.264 must not be passed on. The Flatpak contains the free one.
+`libffmpeg.so` from a CEF with H.264 must not be passed on. The Flatpak contains a free one that uses the decoders of the Flatpak runtime (`codecs/`).
 
 ## How it works
 
