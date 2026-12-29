@@ -1688,8 +1688,7 @@ fn send_settings() {
     data["update"] = if updates::in_flatpak() { json!("flatpak") } else if updates::ready() { json!("ready") } else { json!(updates::available()) };
     data["blocked"] = json!(state::BLOCKED.load(std::sync::atomic::Ordering::Relaxed));
     data["lists"] = json!(state::store().age().map(|age| age.as_secs()));
-    let (build, patch) = (sys::CHROME_VERSION_BUILD, sys::CHROME_VERSION_PATCH);
-    data["chromium"] = json!(format!("{}.{}.{build}.{patch}", sys::CHROME_VERSION_MAJOR, sys::CHROME_VERSION_MINOR));
+    data["chromium"] = json!(updates::chromium());
     data["version"] = json!(env!("CARGO_PKG_VERSION").trim_end_matches(".0"));
     run(&format!("shell.settings({data})"));
     in_background(|| format!("shell.isDefault({})", is_default()));

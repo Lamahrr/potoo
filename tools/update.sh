@@ -12,11 +12,16 @@ force=; standby=
 for arg; do case $arg in --force) force=1 ;; standby) standby=1 ;; esac; done
 [ -n "$standby" ] && trap 'echo "Standby in einer Minute (Strg+C bricht ab)"; sleep 60; systemctl suspend' EXIT
 
-current=$(grep -A1 '^name = "cef"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')
-latest=$(curl -sf -A generic-client https://crates.io/api/v1/crates/cef | grep -oP '"max_stable_version":"\K[^"]+')
-echo "Installiert: $current / Neueste: $latest"
-[ "$current" != "$latest" ] || [ -n "$force" ] || { echo "Potoo ist aktuell."; exit 0; }
-version=${latest#*+}   # The CEF version, such as 158.0.7
+# What to build: the CEF version, such as 160.0.9, and the cef crate for it, which may know an older
+# CEF of the same branch, such as 160.1.0+160.0.8
+target=$(python3 -I tools/sicherheit.py --ziel)
+if [ -z "$target" ]; then
+    [ -n "$force" ] || { echo "Potoo ist so aktuell, wie es geht."; exit 0; }
+    target="$(sed 's/.*potoo-cef-//' .cef-path) $(grep -A1 '^name = "cef"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')"
+fi
+read -r version latest <<< "$target"
+echo "Installiert: CEF $(sed 's/.*potoo-cef-//' .cef-path) / Neu: CEF $version"
+python3 -I tools/cef-patches/pruefen.py "$version" || { echo "Erst tools/cef-patches anpassen." >&2; exit 1; }
 cef=$HOME/cefbau/potoo-cef-$version
 
 # 1. Chromium. Resumes where it stopped, if it was interrupted.
@@ -32,7 +37,7 @@ restore() {
     echo "Update fehlgeschlagen, die bisherige Version bleibt unverändert." >&2
 }
 trap restore ERR
-sed -i "s/^cef = { version = \"[^\"]*\"/cef = { version = \"${latest%%+*}\"/" browser/Cargo.toml
+sed -i "s/^cef = { version = \"[^\"]*\"/cef = { version = \"=${latest%%+*}\"/" browser/Cargo.toml
 rm -rf dist-next
 POTOO_CEF=$cef POTOO_DIST=dist-next tools/build.sh
 
@@ -53,7 +58,4 @@ if [ -e dist-next/.fertig ]; then
 else
     echo "Fertig: Potoo nutzt jetzt Chromium $version."
 fi
-# 5. The Flathub recipe to the same Chromium (only edits the file, does not build)
-python3 -I tools/flathub-versionen.py "$version" || echo "Flathub-Anleitung nicht angepasst, später: tools/flathub-versionen.py $version" >&2
-git diff --quiet -- Cargo.lock browser/Cargo.toml flatpak/flathub || echo "Nicht vergessen: Cargo.toml, Cargo.lock und die Flathub-Anleitung haben sich geändert (git commit)."
 echo "Danach wie immer: tools/flatpak.sh, flatpak make-current --user io.github.lamahrr.Potoo master, neue Version mit tools/version.sh save."

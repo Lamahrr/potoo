@@ -6,15 +6,15 @@ use std::{fs, path::PathBuf, process::Command, sync::Mutex, time::Duration};
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 static LATEST: Mutex<Option<String>> = Mutex::new(None);
 
-/// Version of the `cef` crate this program was built with, such as "158.1.1+158.0.7".
-fn installed() -> &'static str {
-    let lock = include_str!("../../Cargo.lock");
-    let package = lock.split("[[package]]").find(|package| package.contains("\nname = \"cef\"\n"));
-    package.and_then(|package| package.split("version = \"").nth(1)?.split('"').next()).unwrap_or_default()
+unsafe extern "C" {
+    fn cef_version_info(entry: std::ffi::c_int) -> std::ffi::c_int;
 }
 
-fn numbers(version: &str) -> Vec<u64> {
-    version.split(['.', '+']).map(|part| part.parse().unwrap_or(0)).collect()
+/// The Chromium that runs. The constants of the crate may name an older one of the same branch: for a
+/// security update only libcef.so is new.
+pub fn chromium() -> String {
+    // Safety: only returns numbers, 4 to 7 are those of Chromium (cef_version_info.h)
+    [4, 5, 6, 7].map(|entry| unsafe { cef_version_info(entry) }.to_string()).join(".")
 }
 
 /// In a Flatpak, updates come from there, together with the other programs.
@@ -45,7 +45,7 @@ pub fn available() -> bool {
     if in_flatpak() {
         return false;
     }
-    LATEST.lock().unwrap().as_ref().is_some_and(|latest| numbers(latest) > numbers(installed()))
+    LATEST.lock().unwrap().as_ref().is_some_and(|latest| !latest.trim().is_empty())
 }
 
 /// Asks at most once a day, unless `now`. Takes a while; returns whether the answer is known.
@@ -61,19 +61,17 @@ pub fn check(now: bool) -> bool {
         *LATEST.lock().unwrap() = Some(latest);
         return true;
     }
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(20)))
-        .user_agent("generic-client")
-        .build()
-        .into();
-    let answer = agent.get("https://crates.io/api/v1/crates/cef").call();
-    let answer = answer.and_then(|mut answer| answer.body_mut().read_to_string()).unwrap_or_default();
-    let answer: serde_json::Value = serde_json::from_str(&answer).unwrap_or_default();
-    let Some(latest) = answer["crate"]["max_stable_version"].as_str() else { return false };
-    if let Err(error) = fs::write(&file, latest) {
+    // The same choice tools/update.sh makes. Prints nothing if there is nothing to build.
+    let Some(script) = project().map(|project| project.join("tools/sicherheit.py")).filter(|script| script.is_file()) else { return false };
+    let Ok(answer) = Command::new("python3").arg("-I").arg(script).arg("--ziel").output() else { return false };
+    if !answer.status.success() {
+        return false;
+    }
+    let latest = String::from_utf8_lossy(&answer.stdout).into_owned();
+    if let Err(error) = fs::write(&file, &latest) {
         eprintln!("potoo: cannot save {}: {error}", file.display());
     }
-    *LATEST.lock().unwrap() = Some(latest.to_owned());
+    *LATEST.lock().unwrap() = Some(latest);
     true
 }
 
@@ -88,16 +86,4 @@ pub fn start(standby: bool) -> bool {
         command.arg("standby");
     }
     command.spawn().is_ok()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn compares_versions() {
-        assert!(numbers("158.10.0+158.0.9") > numbers("158.2.0+158.0.7"));
-        assert!(numbers("159.0.0+159.0.1") > numbers(installed()));
-        assert!(numbers(installed())[0] >= 158);
-    }
 }

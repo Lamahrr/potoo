@@ -7,7 +7,7 @@
 # Log: ~/cefbau/log.txt. Result: ~/cefbau/potoo-cef-VERSION/ (CEF folder for build.sh, POTOO_CEF=...)
 set -uo pipefail
 cd "$(dirname "$0")/.."
-here=$HOME/cefbau; log=$here/log.txt
+here=${CEFBAU:-$HOME/cefbau}; log=$here/log.txt
 version=$(grep -A1 '^name = "cef"$' Cargo.lock | sed -n 's/^version = ".*+\(.*\)"/\1/p')
 [[ ${1:-} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && { version=$1; shift; }
 # Branch and commit of this version, from the list of official builds, such as
@@ -42,11 +42,24 @@ run() {
     say "CEF $version: Zweig $branch, Stand $commit"
     [ -f automate-git-$branch.py ] || curl -sSfo automate-git-$branch.py "https://raw.githubusercontent.com/chromiumembedded/cef/$branch/tools/automate/automate-git.py" || return 1
     say "1/4 Quellcode laden (etwa 40 GB)"
-    automate --no-build --no-distrib || return 1
+    # Another version than the one that is there: deletes the old source code and loads it anew. Changes
+    # that are not in tools/cef-patches would be lost, so they are kept in ~/cefbau/geaendert.
+    local fresh=()
+    if [ -e src/chromium/src ] && [ "$(cat src/version.txt 2>/dev/null)" != "$version" ]; then
+        mkdir -p geaendert; (cd src/chromium/src/cef && git diff) > "geaendert/cef-$(date +%F).patch"
+        rm -f src/version.txt; fresh=(--force-update)
+    fi
+    automate --no-build --no-distrib "${fresh[@]}" || return 1
+    echo "$version" > src/version.txt
     say "2/4 Bauwerkzeuge installieren"
     box sudo env DEBIAN_FRONTEND=noninteractive "$here/src/chromium/src/build/install-build-deps.sh" --no-prompt --no-chromeos-fonts --no-arm --no-nacl || return 1
     say "Potoos Änderungen an CEF und Chromium (tools/cef-patches)"
     apply "$here/src/chromium/src/cef" "$patches/cef-views-tabbed.patch" || return 1
+    # The originals of the files it changes, for tools/cef-patches/erzeugen.sh
+    if ! box bash -c "cd '$here/src/chromium/src' && patch -p1 -R -s -f --dry-run < '$patches/chromium-views-tabbed.patch'"; then
+        rm -rf "$here/patch-orig"; mkdir "$here/patch-orig"
+        (cd "$here/src/chromium/src" && sed -n 's|^+++ b/||p' "$patches/chromium-views-tabbed.patch" | cut -f1 | xargs cp --parents -t "$here/patch-orig") || return 1
+    fi
     apply "$here/src/chromium/src" "$patches/chromium-views-tabbed.patch" || return 1
     say "3/4 Bauen (viele Stunden)"
     rm -rf "$here"/src/chromium/src/cef/binary_distrib/potoo*

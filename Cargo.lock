@@ -1531,7 +1531,6 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "sha1",
- "ureq",
  "zbus",
 ]
 

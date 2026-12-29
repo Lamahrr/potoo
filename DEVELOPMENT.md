@@ -25,6 +25,10 @@ Chromium (CEF, Chrome style) + Rust + Brave's `adblock-rust` + uBlock Origin's s
 | `tools/cef-bauen.sh [version]` | Builds CEF with the patches (hours) |
 | `tools/update.sh` | Builds against a newer Chromium and tests it, the result goes to `dist-next/` |
 | `tools/sicherheit.py` | Shows how far the Chromium inside is behind Chrome |
+| `tools/sicherheit.py` | How far Potoo's Chromium is behind Chrome, and what to build next |
+| `tools/auto-update.sh` | Finds, builds, tests and installs a new Chromium by itself (for a daily timer) |
+| `tools/cef-patches/pruefen.py 160.1.0` | Do the patches fit that CEF? Builds nothing |
+| `tools/flatpak-test.sh` | Plays H.264 and AAC in the installed Flatpak and checks the sandbox |
 | `tools/flatpak.sh` | Makes a Flatpak from `dist/` |
 | `tools/version.sh` | Lists, saves and restores versions |
 
