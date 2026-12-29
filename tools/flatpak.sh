@@ -19,7 +19,7 @@ cp flatpak/potoo.sh flatpak/potoo.desktop flatpak/potoo.metainfo.xml target/flat
 cp tools/potoo.svg target/flatpak/stage/potoo.svg
 
 builder --user --install --force-clean --repo=target/flatpak/repo --state-dir=target/flatpak/state target/flatpak/build flatpak/$id.yml
-flatpak build-bundle target/flatpak/repo target/flatpak/potoo.flatpak $id
+flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo target/flatpak/repo target/flatpak/potoo.flatpak $id
 echo "Paket: target/flatpak/potoo.flatpak (ohne eigenen H.264-Decoder)"
 
 echo "Starten: flatpak run $id"
