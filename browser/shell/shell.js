@@ -181,6 +181,14 @@ const shell = globalThis.shell = {
         bird.arrive(false, { eaten: total, eatenToday, open: state.tabs.length, antics: state.antics, review: welcome ? null : week, born, medal: !!kept.boss });
         if (welcome) { greet(welcome); return; }
         if (state.antics && total >= 10_000 && kept.boss === false) boss.start(false);
+        // Asks once. If nobody answers, again after a later start of Potoo, but three times at most.
+        else if (state.antics && total >= 5000 && kept.snack < 3 && !snackAsked && !newYear.shown) {
+            snackAsked = true;
+            send('keepsake', { name: 'snack', value: kept.snack + 1 });
+            const never = () => send('keepsake', { name: 'snack', value: 3 }), no = make('button', T('Nö, bin satt', 'Nah, I’m full'));
+            no.addEventListener('click', () => { never(); bird.say('noSnack', 5000); $('query').focus(); });
+            bird.ask(T('Schon 5.000 Werbungen verputzt. Nachtisch?', '5,000 ads eaten already. Dessert?'), snackButton(never), no);
+        }
         $('eggs').replaceChildren(...pages.map(page => {
             const egg = make('button', '', { title: page.url }), shell = make('i', ''), letter = make('b', page.site[0].toUpperCase());
             shell.append(letter);
@@ -941,13 +949,18 @@ function action(title, hint, label, run, sure) {
     });
     return setting(title, hint, button);
 }
+let snackAsked = false;
+function snackButton(also) {
+    const button = make('button', '', { className: 'snack' });
+    button.innerHTML = '<svg viewBox="0 0 24 16" aria-hidden="true"><g fill="#7ed957"><circle cx="4" cy="11" r="3.6"/><circle cx="9" cy="8.6" r="3.8"/><circle cx="14" cy="10.4" r="3.8"/></g><circle cx="19" cy="8" r="4.4" fill="#ff7a59"/><path d="M18 4l-1.4-3M21 4.2l1.6-2.6" stroke="#7ed957" stroke-width="1.3" stroke-linecap="round"/><circle cx="20.4" cy="7.4" r="1.1" fill="#1a1230"/></svg>';
+    button.append(T('Raupe spendieren', 'Buy it a bug'));
+    button.addEventListener('click', () => { also?.(); leaveFor('https://buymeacoffee.com/lamahr', true); });
+    return button;
+}
 function about() {
-    const card = make('div', '', { className: 'about' }), words = make('div', ''), by = make('small', T('Ein Projekt von Lamahr', 'A project by Lamahr') + ' · ');
-    const snack = make('button', T('Spendier dem Vogel einen Snack', 'Buy the bird a snack'));
-    snack.addEventListener('click', () => { closeLibrary(); send('go', { url: 'https://buymeacoffee.com/lamahr', newTab: true }); });
-    by.append(snack);
-    words.append(make('b', 'Blends in. Blocks ads.'), make('p', T('Der Potoo, auf Deutsch Riesentagschläfer, sitzt tagsüber so still auf seinem Stumpf, dass ihn alle für einen Ast halten. Nachts schnappt er sich mit offenem Schnabel, was vorbeifliegt. Bei uns ist das Werbung.', 'By day, the potoo sits so still on its stump that everyone takes it for a branch. At night it snaps up whatever flies past, beak wide open. Here, that’s ads.')), by);
-    card.append(newBird(), words);
+    const card = make('div', '', { className: 'about' }), words = make('div', '');
+    words.append(make('b', 'Blends in. Blocks ads.'), make('p', T('Der Potoo, auf Deutsch Riesentagschläfer, sitzt tagsüber so still auf seinem Stumpf, dass ihn alle für einen Ast halten. Nachts schnappt er sich mit offenem Schnabel, was vorbeifliegt. Bei uns ist das Werbung.', 'By day, the potoo sits so still on its stump that everyone takes it for a branch. At night it snaps up whatever flies past, beak wide open. Here, that’s ads.')), make('small', T('Ein Projekt von Lamahr, kostenlos und ohne Werbung', 'A project by Lamahr, free and without ads')));
+    card.append(newBird(), words, snackButton());
     return card;
 }
 const KEYS = EN ? [['Ctrl+T', 'New tab'], ['Ctrl+Shift+N', 'Private tab'], ['Ctrl+L', 'Search or enter address'], ['Ctrl+W', 'Close tab'],

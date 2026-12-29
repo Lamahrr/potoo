@@ -59,7 +59,7 @@ const bird = (() => {
     animal.prepend(part(SIGN, 'sign'));
     animal.querySelector('.body').append(part(MEDAL, 'medal'), part(HAT, 'hat'), part(COVER, 'cover'));
     const pupil = animal.querySelector('.pupil');
-    let decorated = false, mood = 'awake', nap, quiet, hidden = true, total = 0, today = 0, length = 0, tabs = 0, worn = null, lively = true, still = 0, week = null;
+    let decorated = false, mood = 'awake', nap, quiet, hidden = true, total = 0, today = 0, length = 0, tabs = 0, worn = null, lively = true, still = 0, week = null, asking = false;
     const pen = document.createElement('canvas').getContext('2d');
     const pick = list => list[Math.floor(Math.random() * list.length)];
     const day = () => { const hour = new Date().getHours(); return hour >= 8 && hour < 17; };
@@ -71,6 +71,7 @@ const bird = (() => {
         morning: ['Light already? I was just off to bed.', 'Good morning. Good night.', 'You get up, I go to sleep.'],
         day: ['Shhh. I’m a branch.', 'No bird here.', 'zzz …', 'Please click quietly.'],
         woken: ['Hm? I never left.', 'Yes, yes. I’m awake.', 'Who left the light on?'],
+        noSnack: ['Fair enough. Ads it is, then.'],
         fed: ['Gulp.', 'Tastes like banner ad.', 'Another one?', 'Mlem.', 'Usually I only eat pop-ups.'],
         camouflage: ['…', 'Just a branch here.', 'Creak.'],
         caught: ['Uh. Hello.', 'You saw nothing.', 'I was a branch the whole time!', 'Drat. Caught.'],
@@ -97,6 +98,7 @@ const bird = (() => {
         morning: ['Schon hell? Ich wollte grad ins Bett.', 'Guten Morgen. Gute Nacht.', 'Du stehst auf, ich geh schlafen.'],
         day: ['Pssst. Ich bin ein Ast.', 'Hier sitzt kein Vogel.', 'zzz …', 'Bitte leise klicken.'],
         woken: ['Hm? Ich war nie weg.', 'Ja ja. Bin ja wach.', 'Wer hat das Licht angelassen?'],
+        noSnack: ['Auch gut. Dann weiter Werbung.'],
         fed: ['Haps.', 'Schmeckt nach Werbebanner.', 'Noch eine?', 'Mlem.', 'Ich ess sonst nur Pop-ups.'],
         camouflage: ['…', 'Hier ist nur ein Ast.', 'Knack.'],
         caught: ['Äh. Hallo.', 'Du hast nichts gesehen.', 'Ich war die ganze Zeit ein Ast!', 'Mist. Erwischt.'],
@@ -148,6 +150,7 @@ const bird = (() => {
     const full = () => today ? T(`Heute ${today.toLocaleString(LOCALE)} gefressen. Bin satt.`, `Ate ${today.toLocaleString(LOCALE)} today. I’m full.`) : T('Heute noch nichts gefressen. Hunger.', 'Nothing eaten today. Hungry.');
     function say(words, ms) {
         clearTimeout(quiet);
+        asking = false;
         says.textContent = words.replace(/([.!?]) (?=\S)/g, '$1\n');   // One line for each sentence, so the bubble fits
         says.classList.remove('new');
         void says.offsetWidth;   // Starts the animation again
@@ -171,7 +174,7 @@ const bird = (() => {
     }
     // Left alone, it slowly turns into a branch.
     function rest() {
-        if (hidden || mood === 'hiding' || worn || newYear.shown || boss.fighting || animal.classList.contains('cowering')) return;
+        if (hidden || mood === 'hiding' || worn || asking || newYear.shown || boss.fighting || animal.classList.contains('cowering')) return;
         if (!lively) return set('asleep');
         set('branch');
         say(pick(LINES.camouflage));
@@ -280,6 +283,8 @@ const bird = (() => {
         welcome() { set('awake'); clearTimeout(nap); say(T('Hallo! Ich bin Potoo. Ich fresse Werbung.', 'Hi! I’m Potoo. I eat ads.')); },
         camouflage() { clearTimeout(nap); still = Date.now() + 2500; animal.classList.add('quick'); rest(); setTimeout(() => animal.classList.remove('quick'), 2500); },
         full() { set('awake'); say(full()); },
+        // Stays until it gets an answer or something else to say.
+        ask(words, ...buttons) { set('awake'); clearTimeout(nap); say(words); asking = true; const row = document.createElement('span'); row.append(...buttons); says.append(row); },
         get words() { return worn?.name; },
         say(lines, ms) { set('awake'); clearTimeout(nap); say(pick(LINES[lines]), ms); },
         dress(kind) { set('awake'); clearTimeout(nap); dress(kind); if (kind === 'hangover') say(pick(LINES.hangover), 8000); },

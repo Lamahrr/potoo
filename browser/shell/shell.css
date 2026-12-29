@@ -320,8 +320,15 @@ main.scene[data-hour="evening"] { --sky: light-dark(linear-gradient(#ddd3ff, #ff
 #pages .about p { padding: 6px 0 0; text-align: left; color: light-dark(#544a75, #c9bfe8); }
 .about b { font-size: 17px; font-weight: 800; }
 .about small { display: block; margin-top: 6px; font-size: 13px; color: light-dark(#7a6fa0, #9a8fc0); }
-#pages .about button { all: unset; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
-#pages .about button:is(:hover, :focus-visible) { color: var(--accent); text-decoration-color: currentColor; }
+button.snack { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 18px; background: #6d28d9; color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; }
+button.snack:hover { background: #7c3aed; }
+.snack svg { width: 24px; height: 16px; overflow: visible; stroke: none; }
+.snack:hover svg { animation: wriggle .5s ease-in-out infinite alternate; }
+@keyframes wriggle { to { transform: scaleX(.86) translateY(-1px); } }
+#says > span { display: flex; align-items: center; gap: 6px; margin: 10px 0 2px; }
+#says button:not(.snack) { height: 36px; padding: 0 12px; border-radius: 18px; color: #5b4f7e; font-size: 14px; font-weight: 600; white-space: nowrap; }
+#says button:not(.snack):hover { background: rgb(109 40 217 / .1); }
+@media (prefers-reduced-motion: reduce) { .snack:hover svg { animation: none; } }
 @media (max-height: 620px) { #eggs, #motto { display: none; } }
 @media (max-width: 720px) { #perch { margin-left: 0; } .scene #box::before { left: 84px; } #eggs button:nth-child(n+5) { display: none; } }
 /* The seasons in the sky, see bird.js */

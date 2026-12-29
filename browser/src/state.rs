@@ -273,11 +273,11 @@ pub fn week(name: &str) -> serde_json::Value {
 }
 
 /// The bird has told about the last week.
-/// What the bird keeps from its antics: the beaten ad boss and the best night flight.
+/// What the bird keeps: the beaten ad boss, the best night flight, and how often it has asked for a snack.
 pub fn keepsakes() -> serde_json::Value {
     let saved = fs::read(data_dir().join("keepsakes.json")).unwrap_or_default();
     let saved: serde_json::Value = serde_json::from_slice(&saved).unwrap_or_default();
-    serde_json::json!({ "boss": saved["boss"] == true, "flight": saved["flight"].as_u64().unwrap_or(0) })
+    serde_json::json!({ "boss": saved["boss"] == true, "flight": saved["flight"].as_u64().unwrap_or(0), "snack": saved["snack"].as_u64().unwrap_or(0) })
 }
 
 /// Notes the beaten boss, or a night flight if it is the best yet.
@@ -288,6 +288,10 @@ pub fn keep(name: &str, value: &serde_json::Value) {
         "flight" => match value.as_u64() {
             Some(score) if score > kept["flight"].as_u64().unwrap_or(0) && score < 1_000_000 => kept["flight"] = serde_json::json!(score),
             _ => return,
+        },
+        "snack" => match value.as_u64() {
+            Some(times) => kept["snack"] = serde_json::json!(times.min(3)),
+            None => return,
         },
         _ => return,
     }

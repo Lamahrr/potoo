@@ -595,13 +595,27 @@ const x = (...args) => execFileSync('xdotool', args.map(String)), key = name => 
 const path = name => url => url.startsWith(`${site}${name}`);
 const visible = name => evaluate(path(name), 'document.visibilityState');
 const has = (selector, what = selector) => until(what, () => shell(`!!document.querySelector('${selector}')`), 4000);
+// Only looks at what would be opened: the tests stay off the network.
+const sentBy = async code => JSON.parse(await shell(`(() => { const real = potooSend, sent = []; potooSend = text => sent.push(JSON.parse(text)); ${code}; potooSend = real; return JSON.stringify(sent.filter(m => m.action === 'go')); })()`));
 await test('about: the snack for the bird opens in a new tab', async () => {
     await act({ action: 'openSettings' }); await sleep(600);
     await shell(`document.querySelector('.about').scrollIntoView({ block: 'center' }); 0`); await sleep(400); picture('94-snack');
-    // Only looks at what would be opened: the tests stay off the network.
-    equal(JSON.parse(await shell(`(() => { const real = potooSend, sent = []; potooSend = text => sent.push(JSON.parse(text)); document.querySelector('.about button').click(); potooSend = real; return JSON.stringify(sent.filter(m => m.action === 'go')); })()`)),
-        [{ action: 'go', url: 'https://buymeacoffee.com/lamahr', newTab: true }]);
+    equal(await sentBy(`document.querySelector('.about .snack').click()`), [{ action: 'go', url: 'https://buymeacoffee.com/lamahr', newTab: true }]);
     equal(await shell(`$('library').hidden`), true);
+});
+await test('the bird asks for a snack at 5,000 ads, and takes no for an answer', async () => {
+    const start = (total, snack, antics = true) => shell(`state.antics = ${antics}; snackAsked = false; shell.start(${total}, 0, [], { eaten: 0 }, null, '2026-01-01', { boss: true, flight: 0, snack: ${snack} }); 0`);
+    const asks = () => shell(`!!document.querySelector('#says .snack')`), file = `${data}/potoo-browser-neu/keepsakes.json`, kept = () => JSON.parse(fs.readFileSync(file, 'utf8')).snack;
+    key('ctrl+t'); await sleep(500); await until('start page', () => shell(`!!$('says').textContent`), 4000); await sleep(1500);
+    await start(4999, 0); equal(await asks(), false);
+    await start(5000, 3); equal(await asks(), false);
+    await start(5000, 0, false); equal(await asks(), false);
+    await start(5000, 0); equal(await asks(), true); await sleep(500); equal(kept(), 1); picture('95-nachtisch');
+    // Not again with the next start page
+    await shell(`shell.start(5001, 0, [], { eaten: 0 }, null, '2026-01-01', { boss: true, flight: 0, snack: 1 }); 0`); equal(await asks(), false);
+    await start(5000, 1); await shell(`document.querySelectorAll('#says button')[1].click(); 0`); await sleep(400); equal(await asks(), false); equal(kept(), 3);
+    await start(5000, 0); equal(await sentBy(`document.querySelector('#says .snack').click()`), [{ action: 'go', url: 'https://buymeacoffee.com/lamahr', newTab: true }]);
+    fs.rmSync(file); await act({ action: 'go', url: `${site}/` }); await sleep(600);
 });
 await test('a search flies off, the page loads meanwhile and appears', async () => {
     key('ctrl+t'); await sleep(600); type(`potoo-test.example:${sitePort}/eins`); await sleep(400); key('Return'); await sleep(250);
