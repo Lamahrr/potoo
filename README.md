@@ -24,10 +24,11 @@ dist/potoo-browser
 
 The ready-made CEF plays no H.264 and lacks Potoo's patches (`tools/cef-patches`), which extensions need to see the tabs. `tools/cef-bauen.sh` builds one with both; that takes hours and a lot of disk space. `tools/flatpak.sh` makes a Flatpak.
 
+Structure, commands and pitfalls are in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Deutsch
 
-Potoo ist ein Chromium-Browser für Linux mit eingebautem Werbeblocker und einem Nachtvogel (Tagschläfer), der die Werbung frisst. Die Oberfläche richtet sich nach der Sprache deines Systems.
+Potoo ist ein Chromium-Browser für Linux mit eingebautem Werbeblocker und einem Nachtvogel (Tagschläfer), der die Werbung frisst. Die Oberfläche richtet sich nach der Sprache deines Systems. Aufbau, Tests und Befehle stehen auf Englisch in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Licence
 

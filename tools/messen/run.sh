@@ -1,5 +1,5 @@
 #!/bin/bash
-# Needs Xvfb on :150 (start.sh: :151 and a page on 127.0.0.1:9584), see STATUS.md "Speicher und Start".
+# Needs Xvfb on :150 (start.sh: :151 and a page on 127.0.0.1:9584).
 # run.sh <potoo|potoo-ohne|brave> <round>: starts on Xvfb :150 with a throwaway profile, opens the sites, waits, sums PSS.
 J=$(dirname "$0"); OUT=$J/../../target/messen; mkdir -p $OUT; kind=$1; round=$2; P=/tmp/potoo-bench-$kind; port=9590
 SITES="https://www.wetteronline.de/ https://www.chip.de/ https://www.merriam-webster.com/dictionary/nightjar https://www.xe.com/currencyconverter/ https://www.timeanddate.com/worldclock/ https://minecraft.fandom.com/wiki/Minecraft_Wiki https://stackoverflow.com/questions/11227809 https://www.youtube.com/ https://www.computerbild.de/ https://www.dictionary.com/browse/owl"

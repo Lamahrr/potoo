@@ -18,4 +18,4 @@ open(out, 'w').write(text)
 END
 echo "$tag ($commit) liegt in $out/"
 if GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote --exit-code "$url" "refs/tags/$tag" >/dev/null 2>&1; then echo "GitHub gibt $tag öffentlich her."
-else echo "Noch nicht öffentlich unter $url (Schritt 4)."; fi
+else echo "Noch nicht öffentlich unter $url."; fi

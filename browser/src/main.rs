@@ -22,7 +22,7 @@ use cef::*;
 
 /// Chromium keeps its own memory allocator off in CEF on Linux, so everything goes through glibc's,
 /// which gives each busy thread its own 64 MB area and keeps what was freed. Two areas and handing
-/// back large blocks right away: about a tenth less memory with ten tabs (STATUS.md, measured 28.12.).
+/// back large blocks right away: about a tenth less memory with ten tabs.
 /// Page processes are forked from ours and inherit it.
 fn tame_malloc() {
     unsafe extern "C" {

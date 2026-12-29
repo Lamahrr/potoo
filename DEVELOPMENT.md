@@ -1,0 +1,78 @@
+# Working on Potoo
+
+Chromium (CEF, Chrome style) + Rust + Brave's `adblock-rust` + uBlock Origin's scriptlets.
+
+## Layout
+
+| Where | What |
+|---|---|
+| `shields/` | The blocker: loads the lists, checks requests, cosmetic filters, CNAME. Runs without Chromium |
+| `browser/src/` | The browser itself. `shell.rs` holds windows and tabs, `pages.rs` talks to the pages, `state.rs` keeps the data folder |
+| `browser/shell/` | The interface (HTML, CSS, JS) and the bird |
+| `tools/cef-patches/` | Potoo's changes to CEF and Chromium, with a README (German) |
+| `flatpak/` | The Flatpak, and in `flatpak/flathub/` the build from source |
+| `tools/video/`, `tools/messen/` | Recording clips, measuring memory and start |
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `tools/build.sh` | Builds and packs into `dist/`. `POTOO_CEF` picks another CEF, `POTOO_DIST` another folder |
+| `tools/test-neu.sh [group …]` | Tests in the real browser on an invisible screen: `fenster fragen suche bibliothek komfort vogel anmelden seiten englisch erweiterungen` |
+| `tools/smoke.sh` | Checks the blocker against the real lists |
+| `tools/test-browser.sh [off]` | Checks blocking in the real browser, `off` as the counter-check |
+| `tools/cef-bauen.sh [version]` | Builds CEF with the patches (hours) |
+| `tools/update.sh` | Builds against a newer Chromium and tests it, the result goes to `dist-next/` |
+| `tools/sicherheit.py` | Shows how far the Chromium inside is behind Chrome |
+| `tools/flatpak.sh` | Makes a Flatpak from `dist/` |
+| `tools/version.sh` | Lists, saves and restores versions |
+
+The Rust tests need the CEF folder: `CEF_PATH=$(cat .cef-path) cargo test -p potoo-browser`.
+
+Text in the interface always comes in both languages: `T('de', 'en')` in JS, `state::tr(de, en)` in Rust. The test group `englisch` reports leftover German.
+
+`libffmpeg.so` from a CEF with H.264 must not be passed on. The Flatpak contains the free one.
+
+## How it works
+
+- Normal tabs are real Chrome tabs in one Chrome view (patch, `--cef-views-tabbed`), so extensions see them. Private tabs are Alloy views.
+- Chromium's own keyboard commands are off. Potoo handles the keys and decides what has the focus.
+- Sleeping tabs use Chrome's own discarding: the page goes, the tab stays.
+- Only Potoo's own window may send commands to the interface. The check is on the browser, not on the address.
+- What goes into the interface is passed as JSON and set as `textContent`.
+- For passwords the origin comes from the frame's real address. Potoo fills in only after a click and never carries a password from https to http.
+- `shields::lists::FIXES` holds Potoo's corrections to the lists. Raise `FIXES_VERSION` after a change. `POTOO_DEBUG=1` prints every blocked address.
+
+## Pitfalls
+
+**CEF and cef-rs**
+- The profile path has to be resolved. With a symlink in it (`/home` on some systems) Chromium keeps everything in memory only.
+- `set_preference` needs a non-empty error string, otherwise nothing happens. Never write a preference that does not exist on Linux: Chromium quits.
+- `clear_http_cache(None)` crashes the browser. Always pass a callback.
+- CEF fetches the `BrowserProcessHandler` anew each time, so keep nothing in it.
+- `can_download` returns 0 (forbidden) by default. `do_close` has to return 1 for tabs, otherwise `window.close()` closes the browser.
+- Texts in output structures (`linux_window_properties`) get lost, and `ResourceBundleHandler` cannot deliver images.
+- Printing without size and resolution in `on_print_settings` reports a missing printer.
+- `find` only counts on the first call. The next step selects a match.
+
+**Views and tabs**
+- Never hold the lock on `SHELL` while changing CEF views.
+- Never place tabs with `set_bounds`. Their place is a rule in `arrange`.
+- The Chrome view has to be the first one in the window, and its first tab (`ANCHOR`) always stays.
+- Downloads report progress only while their tab lives, so closed tabs stay hidden until they are done (`leaving`).
+- `document.visibilityState` says "visible" for new tabs even when their view is hidden.
+- After the last private tab closes, the window misses colour changes: call `theme_changed`.
+
+**Websites**
+- FedCM ("Sign in with Google" by the browser) crashes in Alloy tabs and is off.
+- uBlock's exceptions for CNAMEs apply to the bare host, hence `Shields::check_alias`.
+- Picture in picture needs a click in the page. The button passes one on through DevTools (`pages::open_mini`).
+
+**Tests**
+- The lists exclude `localhost` from hiding and block `127.0.0.1` in frames, so tests use `potoo-test.example`.
+- Chromium deletes extension folders it does not know at the next start. Use a new profile each time.
+
+## Limits
+
+- The ready-made CEF plays no H.264 or AAC. Netflix needs Widevine, which Potoo does not have.
+- Security fixes from Chrome arrive once there is a CEF for them and Potoo has been built again.
