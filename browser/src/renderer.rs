@@ -1,6 +1,6 @@
 //! Runs scriptlets and hides ad elements. Runs in the sandboxed page processes.
 
-use crate::{logins, pages, shell, state};
+use crate::{logins, pages, search, shell, state};
 use cef::*;
 use std::{cell::RefCell, collections::HashSet, sync::Arc};
 
@@ -17,6 +17,8 @@ thread_local! {
     static FILL: RefCell<Functions> = const { RefCell::new(Vec::new()) };
     /// The same for page.js, which takes `(what, data)`.
     static PAGE: RefCell<Functions> = const { RefCell::new(Vec::new()) };
+    /// The same for search/filter.js, which takes `(what)`.
+    static SEARCH: RefCell<Functions> = const { RefCell::new(Vec::new()) };
 }
 
 wrap_render_process_handler! {
@@ -49,6 +51,13 @@ wrap_render_process_handler! {
                 call(&PAGE, frame, &[text(0), text(1)]);
                 return 1;
             }
+            if CefString::from(&message.name()).to_string() == search::TELL_MESSAGE {
+                let Some(list) = message.argument_list() else { return 1 };
+                let text = CefString::from(&list.string(0)).to_string();
+                let what = if text == "quiet" { "quiet" } else { search::changed(&text) };
+                call(&SEARCH, frame, &[v8_value_create_string(Some(&what.into()))]);
+                return 1;
+            }
             if CefString::from(&message.name()).to_string() != OFF_SITES_MESSAGE {
                 return 0;
             }
@@ -72,8 +81,9 @@ wrap_render_process_handler! {
             }
             let is_page = CefString::from(&frame.url()).to_string().starts_with("http");
             if is_page {
-                start(&FILL, frame, context, include_str!("login.js"), logins::FOUND_MESSAGE);
+                start(&FILL, frame, context, include_str!("login.js"), logins::FOUND_MESSAGE, None);
                 start_page(frame, context);
+                start_search(frame, context);
             }
             protect(frame, context);
         }
@@ -86,31 +96,45 @@ wrap_render_process_handler! {
         ) {
             let Some(context) = context else { return };
             // Dropped after the list is free again.
-            for functions in [&FILL, &PAGE] {
+            for functions in [&FILL, &PAGE, &SEARCH] {
                 let _gone: Vec<_> = functions.with_borrow_mut(|list| list.extract_if(.., |(_, other, _)| other.is_same(Some(context)) != 0).collect());
             }
         }
     }
 }
 
-/// Runs one of our scripts and keeps the function it returns.
-fn start(functions: &'static std::thread::LocalKey<RefCell<Functions>>, frame: &Frame, context: &V8Context, script: &str, message: &'static str) -> Option<V8Value> {
+/// Runs one of our scripts and keeps the function it returns. It gets `tell`, and `more` after that.
+fn start(functions: &'static std::thread::LocalKey<RefCell<Functions>>, frame: &Frame, context: &V8Context, script: &str, message: &'static str, more: Option<V8Value>) -> Option<V8Value> {
     let start = eval(context, script)?;
     let tell = v8_value_create_function(Some(&"tell".into()), Some(&mut TellHandler::new(frame.clone(), message)));
-    let function = start.execute_function(None, Some(&[tell]))?;
+    // An empty argument would make the whole call fail.
+    let arguments: Vec<_> = [tell, more].into_iter().filter(Option::is_some).collect();
+    let function = start.execute_function(None, Some(&arguments))?;
     let id = CefString::from(&frame.identifier()).to_string();
     functions.with_borrow_mut(|list| list.push((id, context.clone(), function.clone())));
     Some(function)
 }
 
 fn start_page(frame: &Frame, context: &V8Context) -> Option<()> {
-    let function = start(&PAGE, frame, context, include_str!("page.js"), pages::HEARD_MESSAGE)?;
+    let function = start(&PAGE, frame, context, include_str!("page.js"), pages::HEARD_MESSAGE, None)?;
     let rules = pages::rules(&state::site_of(&CefString::from(&frame.url()).to_string())?);
     if rules != "[]" {
         let text = |text: &str| v8_value_create_string(Some(&text.into()));
         function.execute_function(None, Some(&[text("rules"), text(&rules)]));
     }
     Some(())
+}
+
+/// The filter on a page of search results.
+fn start_search(frame: &Frame, context: &V8Context) -> Option<()> {
+    if frame.is_main() == 0 {
+        return None;
+    }
+    // Page processes of the Flatpak do not see the language of the system, but Chromium passes it on.
+    let german = command_line_get_global().is_some_and(|line| state::switch(&line, "lang").starts_with("de"));
+    let script = search::script(&CefString::from(&frame.url()).to_string(), german)?;
+    let ask = v8_value_create_function(Some(&"ask".into()), Some(&mut AskHandler::new()));
+    start(&SEARCH, frame, context, &script, search::HEARD_MESSAGE, ask).map(drop)
 }
 
 fn call(functions: &'static std::thread::LocalKey<RefCell<Functions>>, frame: Option<&mut Frame>, arguments: &[Option<V8Value>]) -> Option<()> {
@@ -146,6 +170,28 @@ wrap_v8_handler! {
                 }
             }
             self.frame.send_process_message(ProcessId::BROWSER, Some(&mut message));
+            1
+        }
+    }
+}
+
+wrap_v8_handler! {
+    // What search/filter.js calls `ask`
+    struct AskHandler;
+
+    impl V8Handler {
+        fn execute(
+            &self,
+            _name: Option<&CefString>,
+            _object: Option<&mut V8Value>,
+            arguments: Option<&[Option<V8Value>]>,
+            retval: Option<&mut Option<V8Value>>,
+            _exception: Option<&mut CefString>,
+        ) -> ::std::os::raw::c_int {
+            let Some(Some(hosts)) = arguments.and_then(|arguments| arguments.first()) else { return 0 };
+            if let Some(retval) = retval {
+                *retval = v8_value_create_string(Some(&search::ask(&hosts.string()).as_str().into()));
+            }
             1
         }
     }

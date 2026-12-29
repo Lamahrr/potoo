@@ -4,7 +4,7 @@
 //! Everything here runs on the UI thread. CEF may call back into this module while it handles a
 //! call, so `SHELL` must never be locked during calls that change views.
 
-use crate::{app, bookmarks, downloads, extensions, history, logins, network, pages, permissions, printing, settings, state, updates, vault};
+use crate::{app, bookmarks, downloads, extensions, history, logins, network, pages, permissions, printing, search, settings, state, updates, vault};
 use cef::*;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -1452,6 +1452,13 @@ fn act(message: &Value) -> Option<()> {
             }
             send_settings();
         }
+        "searchFilter" => {
+            match message["allow"].as_str() {
+                Some(site) => search::allow(site),
+                None => search::switch(message["on"].as_bool()?),
+            }
+            send_settings();
+        }
         "toggleSite" => {
             app::toggle_site(message["site"].as_str()?);
             send_settings();
@@ -2079,6 +2086,14 @@ wrap_client! {
                 }
                 return 1;
             }
+            if text(&message.name()) == search::HEARD_MESSAGE {
+                let (Some(browser), Some(frame)) = (browser, frame) else { return 1 };
+                if let Some(id) = tab_of(Some(browser)) {
+                    let private = with(|shell| shell.tabs.iter().any(|tab| tab.id == id && tab.private));
+                    search::heard(frame, private != Some(false), message);
+                }
+                return 1;
+            }
             if text(&message.name()) != MESSAGE || !is_shell(browser.as_deref()) {
                 return 0;
             }
@@ -2415,6 +2430,8 @@ wrap_load_handler! {
         ) {
             if let (Some(browser), Some(frame)) = (&browser, &frame) {
                 pages::new_page(browser.identifier(), frame);
+                let id = tab_of(Some(browser));
+                search::new_page(frame, with(|shell| shell.tabs.iter().any(|tab| Some(tab.id) == id && tab.private)) == Some(true));
             }
             let Some(browser) = browser.filter(|_| frame.is_some_and(|frame| frame.is_main() != 0)) else { return };
             permissions::forget(browser.identifier());

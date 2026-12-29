@@ -100,7 +100,7 @@ pub fn share_with_pages() {
     }
     let dir = pages_dir();
     let _ = fs::create_dir_all(&dir);
-    for from in [store().engine_path(), data_dir().join("hidden.json")] {
+    for from in [store().engine_path(), data_dir().join("hidden.json"), data_dir().join(crate::search::FILE)] {
         let Some(name) = from.file_name() else { continue };
         let to = dir.join(name);
         // A new file, not the old one changed: pages that already read it keep theirs

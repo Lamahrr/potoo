@@ -18,7 +18,7 @@ Chromium (CEF, Chrome style) + Rust + Brave's `adblock-rust` + uBlock Origin's s
 | Command | What it does |
 |---|---|
 | `tools/build.sh` | Builds and packs into `dist/`. `POTOO_CEF` picks another CEF, `POTOO_DIST` another folder |
-| `tools/test-neu.sh [group …]` | Tests in the real browser on an invisible screen: `fenster fragen suche bibliothek komfort vogel anmelden seiten englisch erweiterungen` |
+| `tools/test-neu.sh [group …]` | Tests in the real browser on an invisible screen: `fenster fragen suche bibliothek komfort vogel anmelden seiten englisch erweiterungen suchfilter suchfilter-en` |
 | `tools/smoke.sh` | Checks the blocker against the real lists |
 | `cargo run --release -p potoo-shields --example speed -- target/smoke` | Measures how long the blocker takes per request (after `tools/smoke.sh`) |
 | `tools/test-browser.sh [off]` | Checks blocking in the real browser, `off` as the counter-check |
@@ -28,7 +28,7 @@ Chromium (CEF, Chrome style) + Rust + Brave's `adblock-rust` + uBlock Origin's s
 | `tools/sicherheit.py` | How far Potoo's Chromium is behind Chrome, and what to build next |
 | `tools/auto-update.sh` | Finds, builds, tests and installs a new Chromium by itself (for a daily timer) |
 | `tools/cef-patches/pruefen.py 160.1.0` | Do the patches fit that CEF? Builds nothing |
-| `tools/flatpak-test.sh` | Plays H.264 and AAC in the installed Flatpak and checks the sandbox |
+| `tools/flatpak-test.sh` | Plays H.264 and AAC, tries the search filter in the installed Flatpak and checks the sandbox |
 | `tools/flatpak.sh` | Makes a Flatpak from `dist/` |
 | `tools/version.sh` | Lists, saves and restores versions |
 
@@ -46,6 +46,7 @@ Text in the interface always comes in both languages: `T('de', 'en')` in JS, `st
 - Only Potoo's own window may send commands to the interface. The check is on the browser, not on the address.
 - What goes into the interface is passed as JSON and set as `textContent`.
 - For passwords the origin comes from the frame's real address. Potoo fills in only after a click and never carries a password from https to http.
+- The search filter hides hits on the page that has already arrived and asks nobody. `browser/src/search/engines.json` holds the selectors, `filter.js` works in the page, `search.rs` keeps the list in `search-filter.json`. The page process answers block or not per host, so the list never gets into the page. When a selector no longer fits, nothing happens.
 - `shields::lists::FIXES` holds Potoo's corrections to the lists. Raise `FIXES_VERSION` after a change. `POTOO_DEBUG=1` prints every blocked address.
 
 ## Pitfalls
@@ -59,6 +60,7 @@ Text in the interface always comes in both languages: `T('de', 'en')` in JS, `st
 - Texts in output structures (`linux_window_properties`) get lost, and `ResourceBundleHandler` cannot deliver images.
 - Printing without size and resolution in `on_print_settings` reports a missing printer.
 - `find` only counts on the first call. The next step selects a match.
+- `execute_function` fails as a whole when one argument is `None`.
 
 **Views and tabs**
 - Never hold the lock on `SHELL` while changing CEF views.
@@ -69,6 +71,7 @@ Text in the interface always comes in both languages: `T('de', 'en')` in JS, `st
 - After the last private tab closes, the window misses colour changes: call `theme_changed`.
 
 **Websites**
+- Google hides where a hit leads (`/goto?url=…`). Only the shown address (`cite`) tells.
 - FedCM ("Sign in with Google" by the browser) crashes in Alloy tabs and is off.
 - uBlock's exceptions for CNAMEs apply to the bare host, hence `Shields::check_alias`.
 - Picture in picture needs a click in the page. The button passes one on through DevTools (`pages::open_mini`).

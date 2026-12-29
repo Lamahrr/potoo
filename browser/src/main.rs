@@ -12,6 +12,7 @@ mod pages;
 mod permissions;
 mod printing;
 mod renderer;
+mod search;
 mod settings;
 mod shell;
 mod state;
@@ -56,6 +57,7 @@ fn main() {
     if process_type == "zygote" {
         state::load_engine();
         pages::load();
+        search::load();
     }
     // In the Flatpak, page processes are not forked from the zygote but started anew, in a sandbox that
     // shows them only the folder named here.
@@ -63,6 +65,7 @@ fn main() {
     if process_type == "renderer" && !pages_dir.is_empty() {
         state::use_pages_dir(&pages_dir);
         pages::load();
+        search::load();
     }
 
     let mut app = app::PotooApp::new();

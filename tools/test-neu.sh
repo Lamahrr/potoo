@@ -4,7 +4,7 @@
 # POTOO_DIST tests another build folder, such as dist-next.
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p target/shots
-[ $# = 0 ] && set -- fenster fragen suche bibliothek komfort vogel anmelden seiten englisch erweiterungen
+[ $# = 0 ] && set -- fenster fragen suche bibliothek komfort vogel anmelden seiten englisch erweiterungen suchfilter suchfilter-en
 
 part() {
     local name=$1 number=$2 data=$PWD/target/testneu-$1 log=target/test-neu-$1 screen browser tests result
@@ -40,14 +40,18 @@ END
     local stores=; [ "$name" = anmelden ] && { DBUS_SESSION_BUS_ADDRESS=$bus python3 tools/schluesselbund.py > "$data/keyring" & stores=$!; }
     # The desktop says "light"; the tests switch it over by writing into the file
     echo 2 > "$data/scheme"; DBUS_SESSION_BUS_ADDRESS=$bus python3 tools/portal.py "$data/scheme" > "$data/portal" & stores="$stores $!"
-    # "englisch" runs on an English system, the rest on a German one.
-    local language=(LANG=de_DE.UTF-8 LANGUAGE=de); [ "$name" = englisch ] && language=(LANG=en_US.UTF-8 LANGUAGE=en)
+    # "englisch" and "…-en" run on an English system, the rest on a German one.
+    local language=(LANG=de_DE.UTF-8 LANGUAGE=de); case $name in englisch|*-en) language=(LANG=en_US.UTF-8 LANGUAGE=en);; esac
     # "erweiterungen" gets the two test extensions.
     local extensions=(); [ "$name" = erweiterungen ] && extensions=(--disable-features=DisableLoadExtensionCommandLineSwitch "--load-extension=$PWD/tools/testerweiterungen/seitenleiste,$PWD/tools/testerweiterungen/popup")
+    # "suchfilter" gets its own Google on this computer (tools/suchseiten)
+    local google= trust=(); case $name in suchfilter*)
+        openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=www.google.com -keyout "$data/key.pem" -out "$data/cert.pem" 2>/dev/null
+        google=", MAP www.google.com 127.0.0.1:$((port + 1001))"; trust=(--ignore-certificate-errors);; esac
     local start=(env -u WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS="$bus" PATH="$data/bin:$PATH" DISPLAY="$display" HOME="$data/home" XDG_CONFIG_HOME="$data/config" XDG_DATA_HOME="$data" XDG_CACHE_HOME="$data/cache" POTOO_DEBUG=1
         "${language[@]}"
         "${POTOO_DIST:-dist}"/potoo-browser --neu --ozone-platform=x11 "${extensions[@]}")
-    "${start[@]}" --remote-debugging-port=$port --host-resolver-rules='MAP *.example 127.0.0.1' \
+    "${start[@]}" --remote-debugging-port=$port --host-resolver-rules="MAP *.example 127.0.0.1$google" "${trust[@]}" \
         --use-fake-device-for-media-stream --unsafely-treat-insecure-origin-as-secure=http://potoo-test.example:$((port + 1)) > "$log.log" 2>&1 & browser=$!
     distrobox enter browserdev -- env DISPLAY="$display" timeout 120 node tools/e2e-neu.mjs "$name" $port "$data" "$PWD/target/shots" & tests=$!
     if [ "$name" = suche ]; then

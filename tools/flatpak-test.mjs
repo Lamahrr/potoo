@@ -1,5 +1,5 @@
-// Plays H.264 and AAC in the installed Flatpak (tools/flatpak-test.sh starts it).
-const [port, http] = process.argv.slice(2), base = 'http://127.0.0.1:' + port, sleep = ms => new Promise(r => setTimeout(r, ms));
+// Plays H.264 and AAC and tries the search filter in the installed Flatpak (tools/flatpak-test.sh starts it).
+const [port, http, data] = process.argv.slice(2), base = 'http://127.0.0.1:' + port, sleep = ms => new Promise(r => setTimeout(r, ms));
 for (let i = 0; i < 60; i++) { try { if ((await (await fetch(base + '/json/list')).json()).some(t => t.url === 'about:blank')) break; } catch { await sleep(500); } }
 await sleep(2500);
 const page = (await (await fetch(base + '/json/list')).json()).find(t => t.type === 'page' && !t.url.startsWith('potoo://'));
@@ -35,6 +35,27 @@ const run = async (name, mse) => {
 };
 for (const file of ['hd60.mp4', 'odd.mp4', 'base.mp4', 'he.m4a', 'frag.mp4']) await run(file);
 await run('frag.mp4', 'video/mp4; codecs="avc1.64001f,mp4a.40.2"');
+// The search filter: page processes only see a copy of the list. DevTools stands in for Google.
+{
+  const { google } = await import('./suchseiten/google.mjs'), fs = await import('node:fs'), file = `${data}/potoo-browser-neu/search-filter.json`;
+  ws.addEventListener('message', ({ data }) => {
+    const { method, params } = JSON.parse(data); if (method !== 'Fetch.requestPaused') return;
+    const body = Buffer.from(google('', 'suppe').join('')).toString('base64');
+    call('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], body });
+  });
+  await call('Fetch.enable', { patterns: [{ urlPattern: 'https://www.google.com/*' }] });
+  const hits = async () => JSON.parse(await ev(`JSON.stringify([...document.querySelectorAll('.tF2Cxc')].filter(h => h.offsetHeight).map(h => h.querySelector('cite').firstChild.data))`));
+  await call('Page.navigate', { url: 'https://www.google.com/search?q=suppe' }); await sleep(1500);
+  let seen = await hits(); check('search filter: knows the list', seen.length === 4 && !seen.some(h => h.includes('spam')), seen.join(' '));
+  const [left, top, right] = JSON.parse(await ev(`(r => JSON.stringify([r.left, r.top, r.right]))(document.querySelector('.tF2Cxc').getBoundingClientRect())`));
+  const mouse = (type, x, y, more) => call('Input.dispatchMouseEvent', { type, x, y, ...more });
+  await mouse('mouseMoved', left + 40, top + 20); await sleep(200); await mouse('mouseMoved', right + 20, top + 14); await sleep(200);
+  for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, right + 20, top + 14, { button: 'left', clickCount: 1 });
+  await sleep(700); seen = await hits(); check('search filter: the button blocks at once', seen.length === 3, seen.join(' '));
+  check('search filter: and is kept', JSON.parse(fs.readFileSync(file)).block.join() === 'example.com,spam.example.net', fs.readFileSync(file, 'utf8'));
+  await call('Page.reload'); await sleep(1500); seen = await hits(); check('search filter: also after loading again', seen.length === 3, seen.join(' '));
+  await call('Fetch.disable');
+}
 await call('Page.navigate', { url: 'chrome://sandbox' }); await sleep(1500);
 check('sandbox', (await ev('document.body.innerText')).includes('You are adequately sandboxed.'));
 process.exit(failed);

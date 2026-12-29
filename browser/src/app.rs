@@ -475,13 +475,21 @@ fn main_url(browser: Option<&Browser>) -> Option<String> {
 /// Switches shields for a site and tells the running page processes. The page needs a reload.
 pub fn toggle_site(site: &str) {
     state::toggle_site(site);
+    tell_pages(renderer::OFF_SITES_MESSAGE, &state::off_sites());
+}
+
+/// Tells every page process.
+pub fn tell_pages(name: &str, text: &str) {
     let browsers = BROWSERS.lock().unwrap().clone();
-    for browser in browsers {
-        let message = process_message_create(Some(&renderer::OFF_SITES_MESSAGE.into()));
-        let (Some(mut message), Some(frame)) = (message, browser.main_frame()) else { continue };
-        if let Some(arguments) = message.argument_list() {
-            arguments.set_string(0, Some(&state::off_sites().as_str().into()));
-        }
-        frame.send_process_message(ProcessId::RENDERER, Some(&mut message));
+    for frame in browsers.iter().filter_map(|browser| browser.main_frame()) {
+        tell(&frame, name, text);
     }
+}
+
+pub fn tell(frame: &Frame, name: &str, text: &str) {
+    let Some(mut message) = process_message_create(Some(&name.into())) else { return };
+    if let Some(arguments) = message.argument_list() {
+        arguments.set_string(0, Some(&text.into()));
+    }
+    frame.send_process_message(ProcessId::RENDERER, Some(&mut message));
 }

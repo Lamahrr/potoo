@@ -1,6 +1,6 @@
 //! What the user can choose in the new interface. Saved in settings.json.
 
-use crate::{app, history, pages, state};
+use crate::{app, history, pages, search, state};
 use cef::*;
 use serde_json::{Value, json};
 use std::{
@@ -85,7 +85,7 @@ pub fn search_engine() -> (&'static str, &'static str) {
 /// For the settings page of `shell.js`.
 pub fn describe() -> Value {
     let engines: Vec<Value> = ENGINES.iter().map(|(id, title, _)| json!([id, title])).collect();
-    json!({ "values": *VALUES.lock().unwrap(), "engines": engines, "sites": state::off_sites_list(), "hidden": pages::describe_hidden() })
+    json!({ "values": *VALUES.lock().unwrap(), "engines": engines, "sites": state::off_sites_list(), "hidden": pages::describe_hidden(), "search": search::describe() })
 }
 
 /// Hands the settings, and what we think every user wants, to Chromium.

@@ -1,0 +1,11 @@
+{
+    "google": {
+        "hosts": ["www.google.*"],
+        "path": "/search",
+        "only": { "udm": ["", "14", "web"], "tbm": [""] },
+        "results": "#rso",
+        "hit": ".vt6azd:not(.g-blk), .Ww4FFb",
+        "link": ":is(.yuRUbf, .xe8e1b) a",
+        "shown": "cite"
+    }
+}

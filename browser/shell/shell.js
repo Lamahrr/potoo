@@ -920,9 +920,9 @@ function choice(name, title, hint, options, value) {
     list.addEventListener('change', () => send('set', { name, value: list.value }));
     return setting(title, hint, list);
 }
-function toggle(name, title, hint, value) {
+function toggle(name, title, hint, value, run = value => send('set', { name, value })) {
     const knob = make('button', '', { className: 'switch', role: 'switch', ariaChecked: String(value), ariaLabel: title });
-    knob.addEventListener('click', () => send('set', { name, value: knob.ariaChecked !== 'true' }));
+    knob.addEventListener('click', () => run(knob.ariaChecked !== 'true'));
     return setting(title, hint, knob);
 }
 function action(title, hint, label, run, sure) {
@@ -954,7 +954,7 @@ const KEYS = EN ? [['Ctrl+T', 'New tab'], ['Ctrl+Shift+N', 'Private tab'], ['Ctr
     ['Strg+Umschalt+T', 'Geschlossenen Tab wieder öffnen'], ['Strg+Tab', 'Nächster Tab'], ['Strg+1 bis 9', 'Zu diesem Tab'], ['Strg+F', 'Auf der Seite suchen'],
     ['Strg+Umschalt+L', 'Anmeldedaten noch einmal anbieten'], ['Alt+X', 'Etwas auf der Seite ausblenden'], ['Alt+P', 'Video im Mini-Fenster'], ['Strg+D', 'Lesezeichen setzen'], ['Strg+Umschalt+O', 'Lesezeichen zeigen'], ['Strg+H', 'Verlauf'], ['Strg+P', 'Drucken'],
     ['Strg+Plus / Minus / 0', 'Größer, kleiner, normal'], ['Strg+Umschalt+R', 'Neu laden ohne Zwischenspeicher'], ['F11', 'Vollbild'], ['F12', 'Entwicklerwerkzeuge'], ['Strg+Komma', 'Einstellungen']];
-function renderSettings({ values, engines, sites, hidden, update, blocked, lists, chromium, version }) {
+function renderSettings({ values, engines, sites, hidden, search, update, blocked, lists, chromium, version }) {
     const top = $('pages').scrollTop, focused = [...$('pages').querySelectorAll('button, select')].indexOf(document.activeElement);
     const age = EN ? (lists === null ? 'never loaded' : lists < 3600 ? 'just updated' : lists < 86400 ? `updated ${Math.round(lists / 3600)} h ago`
         : `updated ${Math.round(lists / 86400)} ${Math.round(lists / 86400) === 1 ? 'day' : 'days'} ago`)
@@ -974,6 +974,9 @@ function renderSettings({ values, engines, sites, hidden, update, blocked, lists
         toggle('sleepTabs', T('Tabs schlafen legen', 'Let tabs sleep'), T('Tabs, die du 30 Minuten nicht angesehen hast, geben ihren Speicher frei. Ein Klick weckt sie', 'Tabs you have not looked at for 30 minutes give their memory back. A click wakes them'), values.sleepTabs),
         toggle('autoMini', T('Videos laufen klein weiter', 'Videos keep playing small'), T('Wechselst du den Tab, während ein Video mit Ton läuft, wandert es ins Mini-Fenster', 'Switch tabs while a video plays with sound, and it moves into the mini window'), values.autoMini),
         standard,
+        make('h2', T('Suchergebnisse', 'Search results')),
+        toggle('searchFilter', T('Treffer aufräumen', 'Tidy up results'), T('Bisher nur bei Google: Blockierte Seiten verschwinden aus den Treffern. Fahr über einen Treffer, um seine Seite zu blockieren. Alles bleibt auf deinem Computer', 'Only on Google so far: blocked sites vanish from the results. Point at a result to block its site. Everything stays on your computer'), search.on, on => send('searchFilter', { on })),
+        ...search.block.map(site => action(site, T('Taucht in den Treffern nicht mehr auf', 'No longer shows up in the results'), T('Wieder erlauben', 'Allow again'), () => send('searchFilter', { allow: site }))),
         make('h2', T('Der Vogel', 'The bird')),
         toggle('antics', T('Faxen machen', 'Antics'), T('Fängt Werbung, brütet Tabs aus, fliegt mit deiner Suche los. Aus: Er sitzt nur da', 'Catches ads, hatches tabs, flies off with your search. Off: it just sits there'), values.antics),
         make('h2', T('Werbeblocker und Datenschutz', 'Ad blocker and privacy')),
