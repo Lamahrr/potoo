@@ -23,9 +23,10 @@ list)
     git tag -l 'v*' --sort=-v:refname --format='%(refname:short)  %(creatordate:format:%d.%m.%Y %H:%M)  %(contents:subject)';;
 save)
     version=${2:?Welche Nummer? Zum Beispiel: tools/version.sh save 0.4 "Was neu ist"}; what=${3:?Bitte kurz sagen, was neu ist}
-    [[ $version =~ ^[0-9]+\.[0-9]+$ ]] || { echo "Die Nummer muss so aussehen: 0.4"; exit 1; }
+    [[ $version =~ ^[0-9]+\.[0-9]+(\.[1-9][0-9]*)?$ ]] || { echo "Die Nummer muss so aussehen: 0.4 oder 0.4.1"; exit 1; }
+    full=$version; [[ $version =~ \..*\. ]] || full=$version.0
     if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then echo "v$version gibt es schon."; exit 1; fi
-    sed -i "s/^version = \".*\"/version = \"$version.0\"/" Cargo.toml
+    sed -i "s/^version = \".*\"/version = \"$full\"/" Cargo.toml
     tools/build.sh
     keep "v$version" "$(chromium)"
     git add -A

@@ -84,6 +84,15 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.1" date="2026-12-29">
+      <description>
+        <ul>
+          <li>Needs less memory</li>
+          <li>The bird's prey speaks English too</li>
+          <li>Clicking the icon while Potoo is running no longer counts as a failed start</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8" date="2026-12-28">
       <description>
         <ul>
