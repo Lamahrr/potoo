@@ -330,14 +330,16 @@ function holiday(now = new Date()) {
     return null;
 }
 
-// Moon or sun, where it stands at this hour.
-function moveSky() {
-    const now = new Date(), hour = now.getHours() + now.getMinutes() / 60;
+// Moon or sun, where it stands at this hour. The colour scheme only decides how bright the sky is.
+function moveSky(now = new Date()) {
+    const hour = now.getHours() + now.getMinutes() / 60;
     const day = hour >= 7 && hour < 19, part = day ? (hour - 7) / 12 : ((hour + 5) % 24) / 12;
     const sky = document.getElementById('sky');
     sky.style.setProperty('--x', `${12 + part * 76}%`);
     sky.style.setProperty('--y', `${46 - Math.sin(part * Math.PI) * 36}%`);
-    document.getElementById('palette').dataset.hour = hour < 5 || hour >= 21 ? 'night' : hour < 9 ? 'morning' : hour < 17 ? 'day' : 'evening';
+    const scene = document.getElementById('palette');
+    scene.dataset.sun = day ? 'up' : 'down';
+    scene.dataset.hour = hour < 5 || hour >= 21 ? 'night' : hour < 9 ? 'morning' : hour < 17 ? 'day' : 'evening';
 }
 
 // Snow, blossoms, fireflies or leaves in the sky, and fireworks on New Year's Eve.

@@ -228,18 +228,24 @@ main.over :is(#sky, #today, #says, #perch, #eggs, #motto) { display: none; }
 
 /* --- The start page: Potoo's woods --- */
 main.over { padding-top: 14vh; }
-main.scene { --sky: light-dark(linear-gradient(#efe9ff, #ffe9d9), linear-gradient(#0f0d18, #1b1433 62%, #2b1d4d)); background: var(--sky); }
-main.scene[data-hour="morning"] { --sky: light-dark(linear-gradient(#e6e4ff, #ffdcd2), linear-gradient(#141126, #2b1d4d 60%, #5b345f)); }
-main.scene[data-hour="evening"] { --sky: light-dark(linear-gradient(#ddd3ff, #ffc9b8), linear-gradient(#110e1d, #251a45 60%, #4a2c5c)); }
+main.scene { --sky: light-dark(linear-gradient(#a99fdc, #cbbff0 60%, #e2d6f7), linear-gradient(#0f0d18, #1b1433 62%, #2b1d4d)); background: var(--sky); }
+main.scene[data-hour="morning"] { --sky: light-dark(linear-gradient(#e6e4ff, #ffdcd2), linear-gradient(#232350, #59406f 48%, #a85f6c 85%)); }
+main.scene[data-hour="day"] { --sky: light-dark(linear-gradient(#d3e8ff, #eef3ff 55%, #fff0df), linear-gradient(#20508f, #3b74ae 55%, #6a9cc6)); }
+main.scene[data-hour="evening"] { --sky: light-dark(linear-gradient(#ddd3ff, #ffc9b8), linear-gradient(#1a173b, #4a2d62 52%, #96506a 88%)); }
 #sky { position: absolute; inset: 0; overflow: clip; }
 #sky svg { position: absolute; left: 0; width: 100%; stroke: none; }
-.stars { top: 0; height: 70%; fill: light-dark(transparent, #e9e0ff); }
+.stars { top: 0; height: 70%; fill: light-dark(#fff, #e9e0ff); transition: opacity 2s; }
+[data-sun="up"] .stars { opacity: 0; }
 .woods { bottom: 0; height: 46%; }
 .woods path:nth-child(1) { fill: light-dark(#d9cdf7, #211939); }
 .woods path:nth-child(2) { fill: light-dark(#bfaeee, #18122b); }
 .woods path:nth-child(3) { fill: light-dark(#a28ce0, #0f0b1c); }
-#orb { position: absolute; left: var(--x); top: var(--y); width: 74px; height: 74px; margin: -37px; border-radius: 50%; background: light-dark(#ffcf4a, #f4ecff); box-shadow: 0 0 60px 12px light-dark(rgb(255 207 74 / .45), rgb(200 180 255 / .22)), inset -14px -8px 0 light-dark(#ffc02e, #d9ccf5); }
-#today { position: relative; z-index: 1; align-self: flex-end; font-size: 13px; color: light-dark(#544a75, #b9aede); }
+[data-hour="day"] .woods path:nth-child(1) { fill: light-dark(#d9cdf7, #35618c); }
+[data-hour="day"] .woods path:nth-child(2) { fill: light-dark(#bfaeee, #264a6e); }
+[data-hour="day"] .woods path:nth-child(3) { fill: light-dark(#a28ce0, #18324d); }
+#orb { position: absolute; left: var(--x); top: var(--y); width: 74px; height: 74px; margin: -37px; border-radius: 50%; background: #f8f2ff; box-shadow: 0 0 60px 12px light-dark(rgb(255 255 255 / .4), rgb(200 180 255 / .22)), inset -14px -8px 0 #d9ccf5; }
+[data-sun="up"] #orb { background: #ffcf4a; box-shadow: 0 0 60px 12px rgb(255 207 74 / .45), inset -14px -8px 0 #ffc02e; }
+#today { position: relative; z-index: 1; align-self: flex-end; font-size: 13px; color: light-dark(#3f355f, #d3cbef); }
 #clock { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
 #branch { position: relative; z-index: 1; display: flex; width: min(620px, 100%); margin-top: clamp(0px, 11vh, 150px); }
 #says { position: relative; align-self: flex-start; max-width: 330px; margin: 34px 0 0 14px; padding: 13px 18px; border-radius: 20px; background: light-dark(#fff, #f3edff); color: #21183a; font-size: 17px; font-weight: 700; line-height: 1.35; white-space: pre-line; transform-origin: 0 60%; box-shadow: 0 10px 30px rgb(0 0 0 / .16); }
@@ -287,6 +293,7 @@ main.scene[data-hour="evening"] { --sky: light-dark(linear-gradient(#ddd3ff, #ff
 #eggs { position: relative; z-index: 1; display: flex; justify-content: center; gap: 14px; margin-top: 30px; }
 .typing #eggs, .secret #eggs { display: none; }
 #eggs button { width: 86px; display: grid; justify-items: center; gap: 8px; font-size: 12px; color: light-dark(#453a68, #c9bfe8); }
+[data-hour="day"] :is(#eggs button, #today) { color: light-dark(#3f355f, #fff); }
 #eggs i { width: 52px; height: 62px; display: grid; place-items: center; padding-top: 6px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: light-dark(#fff, #f3edff); box-shadow: inset -7px -7px 0 light-dark(#eae2fb, #d8cbf5), 0 8px 18px rgb(0 0 0 / .18); transition: transform .25s cubic-bezier(.3, 1.8, .5, 1); transform-origin: 50% 100%; }
 #eggs button:hover i, #eggs button:focus-visible i { transform: rotate(-7deg) scale(1.06); }
 #eggs button:active i { transform: scale(.94); }
@@ -319,6 +326,8 @@ main.scene[data-hour="evening"] { --sky: light-dark(linear-gradient(#ddd3ff, #ff
 #season { position: absolute; inset: 0; pointer-events: none; }
 #season i { position: absolute; top: -4%; scale: var(--size); }
 #season.winter i { width: 5px; height: 5px; border-radius: 50%; background: light-dark(#fff, #f3edff); box-shadow: 0 0 4px rgb(255 255 255 / .5); opacity: .85; animation: fall linear infinite, sway ease-in-out infinite alternate; }
+/* By day they must not look like stars. */
+[data-sun="up"] #season.winter i { width: 9px; height: 9px; box-shadow: none; filter: blur(.6px); }
 #season.spring i { width: 9px; height: 7px; border-radius: 80% 0 80% 0; background: light-dark(#f7a8c4, #f5b8d0); opacity: .8; animation: fall linear infinite, spin ease-in-out infinite alternate; }
 #season.autumn i { width: 11px; height: 8px; border-radius: 90% 0 90% 0; background: light-dark(#e08a3c, #d9893f); opacity: .75; animation: fall linear infinite, spin ease-in-out infinite alternate; }
 #season.autumn i:nth-child(3n) { background: light-dark(#c2512b, #c0603a); }

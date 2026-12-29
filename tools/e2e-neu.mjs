@@ -657,6 +657,16 @@ await test('left alone it becomes a branch, the mouse catches it', async () => {
     key('ctrl+t'); await sleep(500); await shell('bird.camouflage(); 0'); equal(await shell('bird.mood'), 'branch'); await sleep(2700); picture('44-tarnung');
     mouse('mousemove', 500, 600); mouse('mousemove', 540, 620); await sleep(200); equal(await shell('bird.mood'), 'awake'); key('Escape'); await sleep(300);
 });
+await test('sun by day, moon and stars by night, in the light and the dark design', async () => {
+    const look = (scheme, hour) => shell(`(() => { document.documentElement.style.colorScheme = '${scheme}'; document.querySelector('.stars').style.transition = 'none'; moveSky(new Date(2026, 5, 10, ${hour}, 30));
+        const orb = getComputedStyle(document.getElementById('orb')).backgroundColor; return (orb === 'rgb(255, 207, 74)' ? 'sun' : 'moon') + getComputedStyle(document.querySelector('.stars')).opacity + ' ' + getComputedStyle(document.getElementById('palette')).backgroundImage; })()`);
+    for (const scheme of ['dark', 'light']) {
+        const skies = [];
+        for (const [hour, orb] of [[0, 'moon1'], [8, 'sun0'], [9, 'sun0'], [18, 'sun0'], [22, 'moon1']]) { const [seen, ...sky] = (await look(scheme, hour)).split(' '); equal(seen, orb); skies.push(sky.join(' ')); }
+        equal(new Set(skies).size, 4);  // Night, morning, day and evening each have their own.
+    }
+    await shell(`document.documentElement.style.colorScheme = ''; document.querySelector('.stars').style.transition = ''; moveSky(); 0`);
+});
 await test('typing potoo makes it call, a potoo- address does not', async () => {
     key('ctrl+t'); await sleep(500); type('potoo'); await sleep(300);
     equal(await shell(`bird.words + ' ' + document.querySelector('#perch .bird').classList.contains('calling')`), 'Ruf true');
