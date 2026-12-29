@@ -687,7 +687,7 @@ await test('the secret keys start the night flight, a record is kept', async () 
     key('ctrl+t'); await sleep(500); for (const name of ['Up', 'Up', 'Down', 'Down', 'Left', 'Right', 'Left', 'Right', 'b', 'a']) key(name);
     await sleep(400); equal(await shell(`game.shown + ' ' + $('query').value`), 'true ');
     key('Return'); await sleep(2500); picture('49-nachtflug');
-    if (!(await shell('game.play.time > 1.5'))) throw new Error('not flying');
+    await until('flying', () => shell('game.play.time > 1.5'));
     await shell('game.play.lives = 3; game.play.safe = 9; game.play.time = 99.9; 0'); await sleep(400); equal(await shell('game.play.over'), 'won');
     await sleep(300); if (!(JSON.parse(fs.readFileSync(`${data}/potoo-browser-neu/keepsakes.json`, 'utf8')).flight >= 25)) throw new Error('no record');
     key('Escape'); await sleep(400); equal(await shell(`game.shown + ' ' + $('palette').hidden`), 'false false');
@@ -713,7 +713,7 @@ await test('switched off, it only sits there', async () => {
 if (part === 'anmelden') {
 const x = (...args) => execFileSync('xdotool', args.map(String)), key = name => x('key', name), type = words => x('type', words);
 const at = path => url => url.startsWith(`${site}${path}`);
-const go = async path => { await act({ action: 'go', url: site + path }); await until('page ' + path, async () => await evaluate(at(path), 'document.readyState') === 'complete'); await sleep(700); };
+const go = async path => { await act({ action: 'go', url: site + path }); await until('page ' + path, async () => await evaluate(at(path), 'document.readyState').catch(() => 'not there yet') === 'complete'); await sleep(700); };
 const asks = async () => { const s = await state(); return s.tabs.find(t => t.id === s.active)?.question; };
 const waits = kind => until(`question ${kind}`, async () => { const q = await asks(); return (q?.login ?? null) === kind && (q ?? true); }, 4000);
 const answer = (what, who) => shell(`${who === undefined ? '' : `$('who').value = ${who};`} document.querySelector('#ask [data-answer=${what}]').click(); 0`);
@@ -867,7 +867,7 @@ await test('menus, find and questions speak English', async () => {
 if (part === 'seiten') {
 const x = (...args) => execFileSync('xdotool', args.map(String)), key = name => x('key', name);
 const at = path => url => url.startsWith(`${site}${path}`);
-const go = async path => { await act({ action: 'go', url: site + path }); await until('page ' + path, async () => await evaluate(at(path), 'document.readyState') === 'complete'); await sleep(500); };
+const go = async path => { await act({ action: 'go', url: site + path }); await until('page ' + path, async () => await evaluate(at(path), 'document.readyState').catch(() => 'not there yet') === 'complete'); await sleep(500); };
 const tab = async () => { const s = await state(); return s.tabs.find(t => t.id === s.active); };
 const pick = async wanted => until(`picking ${wanted}`, async () => { const q = (await tab()).question; return wanted === null ? !q : q?.pick && q.count === wanted; }, 4000);
 const gone = (path, id) => evaluate(at(path), `getComputedStyle(document.getElementById('${id}') ?? document.querySelector('${id}')).display === 'none'`);
