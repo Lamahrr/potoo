@@ -20,6 +20,7 @@ Chromium (CEF, Chrome style) + Rust + Brave's `adblock-rust` + uBlock Origin's s
 | `tools/build.sh` | Builds and packs into `dist/`. `POTOO_CEF` picks another CEF, `POTOO_DIST` another folder |
 | `tools/test-neu.sh [group …]` | Tests in the real browser on an invisible screen: `fenster fragen suche bibliothek komfort vogel anmelden seiten englisch erweiterungen` |
 | `tools/smoke.sh` | Checks the blocker against the real lists |
+| `cargo run --release -p potoo-shields --example speed -- target/smoke` | Measures how long the blocker takes per request (after `tools/smoke.sh`) |
 | `tools/test-browser.sh [off]` | Checks blocking in the real browser, `off` as the counter-check |
 | `tools/cef-bauen.sh [version]` | Builds CEF with the patches (hours) |
 | `tools/update.sh` | Builds against a newer Chromium and tests it, the result goes to `dist-next/` |
