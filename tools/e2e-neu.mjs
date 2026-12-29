@@ -595,6 +595,14 @@ const x = (...args) => execFileSync('xdotool', args.map(String)), key = name => 
 const path = name => url => url.startsWith(`${site}${name}`);
 const visible = name => evaluate(path(name), 'document.visibilityState');
 const has = (selector, what = selector) => until(what, () => shell(`!!document.querySelector('${selector}')`), 4000);
+await test('about: the snack for the bird opens in a new tab', async () => {
+    await act({ action: 'openSettings' }); await sleep(600);
+    await shell(`document.querySelector('.about').scrollIntoView({ block: 'center' }); 0`); await sleep(400); picture('94-snack');
+    // Only looks at what would be opened: the tests stay off the network.
+    equal(JSON.parse(await shell(`(() => { const real = potooSend, sent = []; potooSend = text => sent.push(JSON.parse(text)); document.querySelector('.about button').click(); potooSend = real; return JSON.stringify(sent.filter(m => m.action === 'go')); })()`)),
+        [{ action: 'go', url: 'https://buymeacoffee.com/lamahr', newTab: true }]);
+    equal(await shell(`$('library').hidden`), true);
+});
 await test('a search flies off, the page loads meanwhile and appears', async () => {
     key('ctrl+t'); await sleep(600); type(`potoo-test.example:${sitePort}/eins`); await sleep(400); key('Return'); await sleep(250);
     equal(await shell(`!!document.querySelector('.flyer') + ' ' + flight.running`), 'true true'); picture('40-flug');

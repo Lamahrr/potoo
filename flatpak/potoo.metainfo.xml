@@ -35,9 +35,7 @@
   <url type="homepage">https://github.com/Lamahrr/potoo</url>
   <url type="bugtracker">https://github.com/Lamahrr/potoo/issues</url>
   <url type="vcs-browser">https://github.com/Lamahrr/potoo</url>
-  <!-- Ko-fi, as soon as there is a link:
-  <url type="donation">https://ko-fi.com/…</url>
-  -->
+  <url type="donation">https://buymeacoffee.com/lamahr</url>
   <branding>
     <color type="primary" scheme_preference="light">#c9b8ff</color>
     <color type="primary" scheme_preference="dark">#2b1f5c</color>

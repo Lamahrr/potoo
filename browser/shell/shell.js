@@ -942,8 +942,11 @@ function action(title, hint, label, run, sure) {
     return setting(title, hint, button);
 }
 function about() {
-    const card = make('div', '', { className: 'about' }), words = make('div', '');
-    words.append(make('b', 'Blends in. Blocks ads.'), make('p', T('Der Potoo, auf Deutsch Riesentagschläfer, sitzt tagsüber so still auf seinem Stumpf, dass ihn alle für einen Ast halten. Nachts schnappt er sich mit offenem Schnabel, was vorbeifliegt. Bei uns ist das Werbung.', 'By day, the potoo sits so still on its stump that everyone takes it for a branch. At night it snaps up whatever flies past, beak wide open. Here, that’s ads.')), make('small', T('Ein Projekt von Lamahr', 'A project by Lamahr')));
+    const card = make('div', '', { className: 'about' }), words = make('div', ''), by = make('small', T('Ein Projekt von Lamahr', 'A project by Lamahr') + ' · ');
+    const snack = make('button', T('Spendier dem Vogel einen Snack', 'Buy the bird a snack'));
+    snack.addEventListener('click', () => { closeLibrary(); send('go', { url: 'https://buymeacoffee.com/lamahr', newTab: true }); });
+    by.append(snack);
+    words.append(make('b', 'Blends in. Blocks ads.'), make('p', T('Der Potoo, auf Deutsch Riesentagschläfer, sitzt tagsüber so still auf seinem Stumpf, dass ihn alle für einen Ast halten. Nachts schnappt er sich mit offenem Schnabel, was vorbeifliegt. Bei uns ist das Werbung.', 'By day, the potoo sits so still on its stump that everyone takes it for a branch. At night it snaps up whatever flies past, beak wide open. Here, that’s ads.')), by);
     card.append(newBird(), words);
     return card;
 }
