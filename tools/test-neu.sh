@@ -4,7 +4,7 @@
 # POTOO_DIST tests another build folder, such as dist-next.
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p target/shots
-[ $# = 0 ] && set -- fenster fragen suche bibliothek komfort vogel anmelden seiten englisch erweiterungen suchfilter suchfilter-en
+[ $# = 0 ] && set -- fenster fragen suche bibliothek komfort vogel anmelden seiten englisch erweiterungen suchfilter suchfilter-en suchfilter-ddg
 
 part() {
     local name=$1 number=$2 data=$PWD/target/testneu-$1 log=target/test-neu-$1 screen browser tests result
@@ -44,10 +44,12 @@ END
     local language=(LANG=de_DE.UTF-8 LANGUAGE=de); case $name in englisch|*-en) language=(LANG=en_US.UTF-8 LANGUAGE=en);; esac
     # "erweiterungen" gets the two test extensions.
     local extensions=(); [ "$name" = erweiterungen ] && extensions=(--disable-features=DisableLoadExtensionCommandLineSwitch "--load-extension=$PWD/tools/testerweiterungen/seitenleiste,$PWD/tools/testerweiterungen/popup")
+    # An extension that reads along: Potoo's scripts must not run a second time in its world.
+    case $name in suchfilter*) extensions=(--disable-features=DisableLoadExtensionCommandLineSwitch "--load-extension=$PWD/tools/testerweiterungen/mitleser");; esac
     # "suchfilter" gets its own Google on this computer (tools/suchseiten)
     local google= trust=(); case $name in suchfilter*)
         openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=www.google.com -keyout "$data/key.pem" -out "$data/cert.pem" 2>/dev/null
-        google=", MAP www.google.com 127.0.0.1:$((port + 1001))"; trust=(--ignore-certificate-errors);; esac
+        google=", MAP www.google.com 127.0.0.1:$((port + 1001)), MAP duckduckgo.com 127.0.0.1:$((port + 1001))"; trust=(--ignore-certificate-errors);; esac
     local start=(env -u WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS="$bus" PATH="$data/bin:$PATH" DISPLAY="$display" HOME="$data/home" XDG_CONFIG_HOME="$data/config" XDG_DATA_HOME="$data" XDG_CACHE_HOME="$data/cache" POTOO_DEBUG=1
         "${language[@]}"
         "${POTOO_DIST:-dist}"/potoo-browser --neu --ozone-platform=x11 "${extensions[@]}")

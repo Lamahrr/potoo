@@ -28,6 +28,8 @@ static ENGINES: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_
 #[derive(Debug, PartialEq)]
 struct Filter {
     on: bool,
+    /// Search engines whose pages stay as they are.
+    off: BTreeSet<String>,
     block: BTreeSet<String>,
 }
 
@@ -35,11 +37,22 @@ impl Filter {
     fn parse(text: &str) -> Self {
         let saved: Value = serde_json::from_str(text).unwrap_or_default();
         let block = saved["block"].as_array().into_iter().flatten().filter_map(|site| clean(site.as_str()?)).take(MOST_SITES).collect();
-        Self { on: saved["on"] != false, block }
+        let off = saved["engines"].as_object().into_iter().flatten().filter(|(_, on)| *on == false).map(|(engine, _)| engine.clone()).collect();
+        Self { on: saved["on"] != false, off, block }
     }
 
     fn text(&self) -> String {
-        json!({ "version": 1, "on": self.on, "block": self.block }).to_string()
+        let engines: Value = self.engines().map(|(engine, on)| (engine.to_owned(), json!(on))).collect::<serde_json::Map<_, _>>().into();
+        json!({ "version": 1, "on": self.on, "engines": engines, "block": self.block }).to_string()
+    }
+
+    fn engines(&self) -> impl Iterator<Item = (&'static str, bool)> {
+        ENGINES.as_object().into_iter().flatten().map(|(engine, _)| (&**engine, !self.off.contains(engine)))
+    }
+
+    /// The entry of engines.json for the address of a page, if it is to be filtered.
+    fn engine(&self, url: &str) -> Option<&'static Value> {
+        engine(url).filter(|(name, _)| self.on && !self.off.contains(*name)).map(|(_, engine)| engine)
     }
 
     /// The host itself or one it belongs to: "example.com" also stands for "shop.example.com".
@@ -77,8 +90,8 @@ fn clean(host: &str) -> Option<String> {
     (name.has_known_suffix() && name.root().is_some()).then(|| host.to_owned())
 }
 
-/// The entry of engines.json for the address of a page.
-fn engine(url: &str) -> Option<&'static Value> {
+/// Name and entry in engines.json for the address of a page.
+fn engine(url: &str) -> Option<(&'static String, &'static Value)> {
     let (scheme, host, rest) = split_host(url)?;
     if scheme != "https://" {
         return None;
@@ -86,7 +99,7 @@ fn engine(url: &str) -> Option<&'static Value> {
     let rest = rest.split('#').next()?;
     let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
     let value = |name: &str| query.split('&').find_map(|part| part.strip_prefix(name)?.strip_prefix('=')).unwrap_or_default();
-    ENGINES.as_object()?.values().find(|engine| {
+    ENGINES.as_object()?.iter().find(|(_, engine)| {
         engine["hosts"].as_array().is_some_and(|hosts| hosts.iter().filter_map(Value::as_str).any(|pattern| fits(pattern, host)))
             && engine["path"] == path
             && engine["only"].as_object().is_none_or(|only| {
@@ -104,10 +117,7 @@ fn fits(pattern: &str, host: &str) -> bool {
 
 /// In page processes: the script for a page of search results, `None` for all other pages.
 pub fn script(url: &str, german: bool) -> Option<String> {
-    let engine = engine(url)?;
-    if !FILTER.read().unwrap().on {
-        return None;
-    }
+    let engine = FILTER.read().unwrap().engine(url)?;
     let words = if german {
         json!({
             "one": "Potoo hat 1 Treffer verputzt.", "many": "Potoo hat # Treffer verputzt.", "show": "Zeigen",
@@ -134,10 +144,10 @@ pub fn ask(hosts: &str) -> String {
     json!(states).to_string()
 }
 
-/// In page processes: the user has changed something. Returns what to tell the page.
-pub fn changed(text: &str) -> &'static str {
+/// In page processes: the user has changed something. Returns what to tell the page at `url`.
+pub fn changed(text: &str, url: &str) -> &'static str {
     let new = Filter::parse(text);
-    let what = if new.on { "again" } else { "off" };
+    let what = if new.engine(url).is_some() { "again" } else { "off" };
     *FILTER.write().unwrap() = new;
     what
 }
@@ -169,8 +179,13 @@ pub fn allow(host: &str) {
     change(|filter| filter.block.retain(|site| host != *site && !host.ends_with(&format!(".{site}"))));
 }
 
-pub fn switch(on: bool) {
-    change(|filter| filter.on = on);
+/// All of it, or for one search engine.
+pub fn switch(engine: Option<&str>, on: bool) {
+    change(|filter| match engine {
+        None => filter.on = on,
+        Some(engine) if on => _ = filter.off.remove(engine),
+        Some(engine) => _ = filter.off.insert(engine.to_owned()),
+    });
 }
 
 fn change(run: impl FnOnce(&mut Filter)) {
@@ -200,10 +215,11 @@ pub fn new_page(frame: &Frame, private: bool) {
     }
 }
 
-/// For the settings.
-pub fn describe() -> Value {
+/// For the settings. `names`: id, name and address of the search engines.
+pub fn describe(names: &[(&str, &str, &str)]) -> Value {
     let filter = FILTER.read().unwrap();
-    json!({ "on": filter.on, "block": filter.block })
+    let engines: Vec<_> = filter.engines().map(|(id, on)| json!({ "id": id, "on": on, "name": names.iter().find(|name| name.0 == id).map_or(id, |name| name.1) })).collect();
+    json!({ "on": filter.on, "engines": engines, "block": filter.block })
 }
 
 #[cfg(test)]
@@ -212,7 +228,7 @@ mod tests {
 
     #[test]
     fn knows_the_pages() {
-        for url in ["https://www.google.com/search?q=a", "https://www.google.co.uk/search?q=a&udm=14#x", "https://www.google.de/search?udm=web&q=a"] {
+        for url in ["https://www.google.com/search?q=a", "https://www.google.co.uk/search?q=a&udm=14#x", "https://www.google.de/search?udm=web&q=a", "https://duckduckgo.com/?q=a&ia=web"] {
             assert!(engine(url).is_some(), "{url}");
         }
         for url in [
@@ -249,9 +265,17 @@ mod tests {
 
     #[test]
     fn keeps_a_broken_file_from_doing_harm() {
-        assert_eq!(Filter::parse("{ half"), Filter { on: true, block: BTreeSet::new() });
+        assert_eq!(Filter::parse("{ half"), Filter { on: true, off: BTreeSet::new(), block: BTreeSet::new() });
         let filter = Filter::parse(r#"{"version": 1, "on": false, "block": ["b.com", "a.com", "a.com"]}"#);
         assert_eq!(Filter::parse(&filter.text()), filter);
         assert!(!filter.on);
+    }
+
+    #[test]
+    fn search_engines_can_be_left_alone() {
+        let filter = Filter::parse(r#"{"engines": {"google": false, "gone": false}}"#);
+        assert_eq!(Filter::parse(&filter.text()).off.len(), 1);
+        assert!(filter.engine("https://www.google.com/search?q=a").is_none());
+        assert!(filter.engine("https://duckduckgo.com/?q=a").is_some());
     }
 }

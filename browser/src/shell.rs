@@ -1455,7 +1455,7 @@ fn act(message: &Value) -> Option<()> {
         "searchFilter" => {
             match message["allow"].as_str() {
                 Some(site) => search::allow(site),
-                None => search::switch(message["on"].as_bool()?),
+                None => search::switch(message["engine"].as_str(), message["on"].as_bool()?),
             }
             send_settings();
         }

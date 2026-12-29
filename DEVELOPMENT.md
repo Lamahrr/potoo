@@ -18,7 +18,7 @@ Chromium (CEF, Chrome style) + Rust + Brave's `adblock-rust` + uBlock Origin's s
 | Command | What it does |
 |---|---|
 | `tools/build.sh` | Builds and packs into `dist/`. `POTOO_CEF` picks another CEF, `POTOO_DIST` another folder |
-| `tools/test-neu.sh [group …]` | Tests in the real browser on an invisible screen: `fenster fragen suche bibliothek komfort vogel anmelden seiten englisch erweiterungen suchfilter suchfilter-en` |
+| `tools/test-neu.sh [group …]` | Tests in the real browser on an invisible screen: `fenster fragen suche bibliothek komfort vogel anmelden seiten englisch erweiterungen suchfilter suchfilter-en suchfilter-ddg` |
 | `tools/smoke.sh` | Checks the blocker against the real lists |
 | `cargo run --release -p potoo-shields --example speed -- target/smoke` | Measures how long the blocker takes per request (after `tools/smoke.sh`) |
 | `tools/test-browser.sh [off]` | Checks blocking in the real browser, `off` as the counter-check |
@@ -60,6 +60,7 @@ Text in the interface always comes in both languages: `T('de', 'en')` in JS, `st
 - Texts in output structures (`linux_window_properties`) get lost, and `ResourceBundleHandler` cannot deliver images.
 - Printing without size and resolution in `on_print_settings` reports a missing printer.
 - `find` only counts on the first call. The next step selects a match.
+- `on_context_created` also comes for the world of each extension in a page. Compare with `frame.v8_context()`, or our scripts run twice.
 - `execute_function` fails as a whole when one argument is `None`.
 
 **Views and tabs**

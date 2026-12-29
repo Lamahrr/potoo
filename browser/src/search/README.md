@@ -10,10 +10,11 @@
 | `hit` | One hit |
 | `link` | The link in a hit. Used if it leads out of the search engine |
 | `shown` | Where the hit shows its address, for engines that hide where the link leads |
+| `indent` | How many pixels the text of the hits starts to the right of their box, so that Potoo's line is above it |
 
 If `results` or `hit` finds nothing, or a hit shows no address, the page stays as it is.
 
-The selectors for Google come from [ublacklist/builtin](https://github.com/ublacklist/builtin):
+The selectors for Google and DuckDuckGo started out from [ublacklist/builtin](https://github.com/ublacklist/builtin):
 
 > MIT License. Copyright (c) 2025 iorate
 >

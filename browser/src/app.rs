@@ -43,7 +43,8 @@ wrap_app! {
                 // "Sign in with Google" shows Chromium's own list of accounts, which needs a Chrome window.
                 // In ours the whole browser crashes. Without it, websites use their normal sign-in.
                 let off = state::switch(command_line, "disable-features");
-                let off = if off.is_empty() { "FedCm".to_owned() } else { format!("{off},FedCm") };
+                // AimEnabled: asks Google whether its AI may show up in Chrome's own address bar, which nobody sees here.
+                let off = if off.is_empty() { "FedCm,AimEnabled".to_owned() } else { format!("{off},FedCm,AimEnabled") };
                 command_line.append_switch_with_value(Some(&"disable-features".into()), Some(&off.as_str().into()));
                 // Sleeping tabs keep their page object in Chromium, so CEF's browser for them stays.
                 let on = state::switch(command_line, "enable-features");

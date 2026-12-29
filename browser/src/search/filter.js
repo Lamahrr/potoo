@@ -25,6 +25,7 @@
 
     // --- Potoo's own parts, out of reach for the page ---
     const LOOK = `:host { all: initial !important; color-scheme: inherit !important; font: 13px/20px system-ui, sans-serif !important; --accent: light-dark(#6d28d9, #a78bfa) }
+        :host([dark]) { color-scheme: dark !important } :host([light]) { color-scheme: light !important }
         button { all: unset; cursor: pointer; color: var(--accent) } button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px }`;
     function make(style) {
         const host = doc.createElement('potoo-search'), root = host.attachShadow({ mode: 'closed' }), sheet = new CSSStyleSheet();
@@ -52,7 +53,7 @@
     }
     for (const name of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'keydown', 'keypress', 'keyup']) addEventListener(name, onOurs, true);
 
-    const [bar, barRoot] = make(`:host { display: flex !important; align-items: center !important; gap: 7px !important; margin: 0 0 14px !important; min-height: 20px !important; color: light-dark(#5f5a6b, #a9a4b8) !important }
+    const [bar, barRoot] = make(`:host { display: flex !important; align-items: center !important; gap: 7px !important; margin: 0 0 14px ${engine.indent ?? 0}px !important; min-height: 20px !important; color: light-dark(#5f5a6b, #a9a4b8) !important }
         svg { width: 20px; height: 20px; flex: none } button:hover { text-decoration: underline }`);
     const line = doc.createElement('span'), turn = doc.createElement('button');
     line.role = 'status';
@@ -123,6 +124,16 @@
         set(bar, 'visibility', known ? '' : 'hidden');
         if (!known && doc.readyState === 'complete') bar.remove();
     }
+    // Some pages are dark without telling the browser, so the background decides.
+    function matchPage() {
+        for (let e = bar.parentElement; e; e = e.parentElement) {
+            const [r, g, b, alpha = 1] = getComputedStyle(e).backgroundColor.match(/^rgba?\((.*)\)$/)?.[1].split(/[ ,/]+/).map(Number) ?? [0, 0, 0, 0];
+            if (!alpha) continue;
+            const dark = r * .3 + g * .6 + b * .1 < 128;
+            for (const part of [bar, tool]) { part.toggleAttribute('dark', dark); part.toggleAttribute('light', !dark); }
+            return;
+        }
+    }
     function scan() {
         const results = doc.querySelector(engine.results);
         if (!results) return;
@@ -135,7 +146,7 @@
             else if (held.delete(hit)) set(hit, 'visibility', '');
         }
         // The page may throw it away while it builds itself up, but we do not fight about it.
-        if (!bar.isConnected && returns < 20 && (hits.size || doc.readyState !== 'complete')) { returns++; results.before(bar); }
+        if (!bar.isConnected && returns < 20 && (hits.size || doc.readyState !== 'complete')) { returns++; results.before(bar); matchPage(); }
         apply();
     }
     // Puts everything back as it was.
@@ -150,7 +161,8 @@
     // Runs before the next picture is drawn, so blocked hits never flash up.
     const watcher = new MutationObserver(() => safely(scan));
     watcher.observe(doc, { childList: true, subtree: true });
-    for (const name of ['DOMContentLoaded', 'load']) addEventListener(name, () => { release(); safely(scan); }, { once: true });
+    for (const name of ['DOMContentLoaded', 'load']) addEventListener(name, () => { release(); safely(scan); safely(matchPage); }, { once: true });
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTimeout(() => safely(matchPage), 300));
     setTimeout(release, 3000);
 
     return what => {

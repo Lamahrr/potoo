@@ -1,0 +1,2 @@
+{ "manifest_version": 3, "name": "Mitleser", "version": "1",
+  "content_scripts": [{ "matches": ["<all_urls>"], "js": ["seite.js"], "run_at": "document_start" }] }

@@ -7,5 +7,14 @@
         "hit": ".vt6azd:not(.g-blk), .Ww4FFb",
         "link": ":is(.yuRUbf, .xe8e1b) a",
         "shown": "cite"
+    },
+    "duckduckgo": {
+        "hosts": ["duckduckgo.com", "noai.duckduckgo.com", "safe.duckduckgo.com", "start.duckduckgo.com"],
+        "path": "/",
+        "results": "[data-testid='web-vertical'] ol:has(> li > article)",
+        "hit": "[data-testid='web-vertical'] li:has(> article:not([data-testid='ad']))",
+        "link": "h2 > a",
+        "shown": "[data-testid='result-extras-url-link']",
+        "indent": 10
     }
 }

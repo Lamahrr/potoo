@@ -54,7 +54,7 @@ wrap_render_process_handler! {
             if CefString::from(&message.name()).to_string() == search::TELL_MESSAGE {
                 let Some(list) = message.argument_list() else { return 1 };
                 let text = CefString::from(&list.string(0)).to_string();
-                let what = if text == "quiet" { "quiet" } else { search::changed(&text) };
+                let what = if text == "quiet" { "quiet" } else { search::changed(&text, &frame.as_ref().map(|frame| CefString::from(&frame.url()).to_string()).unwrap_or_default()) };
                 call(&SEARCH, frame, &[v8_value_create_string(Some(&what.into()))]);
                 return 1;
             }
@@ -75,6 +75,10 @@ wrap_render_process_handler! {
             context: Option<&mut V8Context>,
         ) {
             let (Some(frame), Some(context)) = (frame, context) else { return };
+            // Each extension that reads along has a world of its own in the page, and CEF reports those too.
+            if frame.v8_context().is_none_or(|mut main| context.is_same(Some(&mut main)) == 0) {
+                return;
+            }
             if [shell::ORIGIN, shell::MENU].contains(&&*CefString::from(&frame.url()).to_string()) {
                 connect_shell(frame, context);
                 return;

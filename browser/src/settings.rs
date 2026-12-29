@@ -85,7 +85,7 @@ pub fn search_engine() -> (&'static str, &'static str) {
 /// For the settings page of `shell.js`.
 pub fn describe() -> Value {
     let engines: Vec<Value> = ENGINES.iter().map(|(id, title, _)| json!([id, title])).collect();
-    json!({ "values": *VALUES.lock().unwrap(), "engines": engines, "sites": state::off_sites_list(), "hidden": pages::describe_hidden(), "search": search::describe() })
+    json!({ "values": *VALUES.lock().unwrap(), "engines": engines, "sites": state::off_sites_list(), "hidden": pages::describe_hidden(), "search": search::describe(&ENGINES) })
 }
 
 /// Hands the settings, and what we think every user wants, to Chromium.
@@ -104,6 +104,8 @@ pub fn apply(context: &RequestContext) {
     });
     // Potoo keeps its own history. Chromium's own would stay after "clear history".
     app::prefer(context, "history.saving_disabled", &|value| value.set_bool(1));
+    // Chrome's own address bar is out of sight, but would send Google the address of every page of results.
+    app::prefer(context, "search.suggest_enabled", &|value| value.set_bool(0));
     app::prefer(context, "spellcheck.dictionaries", &|value| {
         let Some(mut list) = list_value_create() else { return 0 };
         list.set_string(0, Some(&"de".into()));

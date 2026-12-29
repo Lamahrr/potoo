@@ -37,10 +37,10 @@ for (const file of ['hd60.mp4', 'odd.mp4', 'base.mp4', 'he.m4a', 'frag.mp4']) aw
 await run('frag.mp4', 'video/mp4; codecs="avc1.64001f,mp4a.40.2"');
 // The search filter: page processes only see a copy of the list. DevTools stands in for Google.
 {
-  const { google } = await import('./suchseiten/google.mjs'), fs = await import('node:fs'), file = `${data}/potoo-browser-neu/search-filter.json`;
+  const { page: google } = await import('./suchseiten/google.mjs'), fs = await import('node:fs'), file = `${data}/potoo-browser-neu/search-filter.json`;
   ws.addEventListener('message', ({ data }) => {
     const { method, params } = JSON.parse(data); if (method !== 'Fetch.requestPaused') return;
-    const body = Buffer.from(google('', 'suppe').join('')).toString('base64');
+    const body = Buffer.from(google('', 'suppe', '').join('')).toString('base64');
     call('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }], body });
   });
   await call('Fetch.enable', { patterns: [{ urlPattern: 'https://www.google.com/*' }] });

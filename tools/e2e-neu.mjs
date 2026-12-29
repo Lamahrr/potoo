@@ -967,31 +967,35 @@ await test('popup: opens and sees its tab, Esc closes it', async () => {
 });
 }
 
-if (part === 'suchfilter' || part === 'suchfilter-en') {
-const https = await import('node:https'), { google, titles } = await import('./suchseiten/google.mjs');
+if (part.startsWith('suchfilter')) {
+const https = await import('node:https'), ddg = part === 'suchfilter-ddg';
+const { page: results, titles, all, address, path: where, own } = await import(ddg ? './suchseiten/duckduckgo.mjs' : './suchseiten/google.mjs');
 const english = part === 'suchfilter-en', word = (de, en) => english ? en : de;
 const requests = [], folder = `${data}/potoo-browser-neu`, saved = () => JSON.parse(fs.readFileSync(`${folder}/search-filter.json`));
+// Notes in each picture which hits can be seen
+const watch = `<script>window.seen = new Set(); window.clicks = 0; addEventListener('click', () => clicks++, true); addEventListener('mousedown', () => clicks++);
+    const look = () => { for (const h of document.querySelectorAll('${own.title}')) if (h.offsetHeight && getComputedStyle(h).visibility === 'visible') seen.add(h.textContent + '|' + h.closest('${own.hit}').innerText); requestAnimationFrame(look); }; look();</script>`;
 https.createServer({ key: fs.readFileSync(`${data}/key.pem`), cert: fs.readFileSync(`${data}/cert.pem`) }, async (request, response) => {
-    const url = new URL(request.url, 'https://www.google.com');
+    const url = new URL(request.url, address);
     // The icon is only fetched once
-    if (url.pathname !== '/favicon.ico') requests.push(url.pathname + (url.pathname === '/search' ? '' : ' ' + url.search + ' ' + JSON.stringify(request.headers)));
-    if (url.pathname !== '/search') { fs.appendFileSync(`${data}/other-requests`, request.url + ' ' + JSON.stringify(request.headers) + '\n'); response.statusCode = 404; return response.end(); }
+    if (url.pathname !== '/favicon.ico') requests.push(url.pathname + (url.pathname === where ? '' : ' ' + url.search + ' ' + JSON.stringify(request.headers)));
+    if (url.pathname !== where) { fs.appendFileSync(`${data}/other-requests`, request.url + ' ' + JSON.stringify(request.headers) + '\n'); response.statusCode = 404; return response.end(); }
     response.setHeader('content-type', 'text/html; charset=utf-8');
     response.setHeader('content-security-policy', "object-src 'none'; base-uri 'self'; style-src 'unsafe-inline'");
-    for (const part of google(url.searchParams.get('mode') ?? '', 'suppe')) { response.write(part); await sleep(60); }
+    for (const part of results(url.searchParams.get('mode') ?? '', 'suppe', watch)) { response.write(part); await sleep(60); }
     response.end();
 }).listen(sitePort + 1000);
 const x = (...what) => execFileSync('xdotool', what.map(String));
-const isGoogle = url => url.startsWith('https://www.google.com/search'), at = expression => evaluate(isGoogle, expression);
+const isGoogle = url => url.startsWith(address), at = expression => evaluate(isGoogle, expression);
 const go = async (more = '') => {
     requests.length = 0;
     x('mousemove', 1100, 780);
-    await act({ action: 'go', url: `https://www.google.com/search?q=suppe${more}` });
+    await act({ action: 'go', url: address + more });
     await sleep(600);
     await until('results', async () => await at('document.readyState').catch(() => '') === 'complete'); await sleep(900);
 };
-const visible = async () => JSON.parse(await at(`JSON.stringify([...document.querySelectorAll('h3')].filter(h => h.closest('.A6K0A') && h.offsetHeight).map(h => h.textContent))`));
-const bar = async () => JSON.parse(await at(`(b => JSON.stringify(b ? [getComputedStyle(b).visibility, b.offsetHeight > 0, b.nextElementSibling.id] : null))(document.querySelector('potoo-search:not(.A6K0A *)'))`));
+const visible = async () => JSON.parse(await at(`JSON.stringify([...document.querySelectorAll('${own.title}')].filter(h => h.offsetHeight).map(h => h.textContent))`));
+const bar = async () => JSON.parse(await at(`(b => JSON.stringify(b ? [getComputedStyle(b).visibility, b.offsetHeight > 0, b.nextElementSibling.id || b.nextElementSibling.tagName] : null))(document.querySelector('potoo-search:not(${own.hit} *)'))`));
 // Potoo's texts are out of reach for the page, so DevTools has to look.
 const texts = async () => {
     const target = (await list()).find(t => t.type === 'page' && isGoogle(t.url)), ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -1003,25 +1007,27 @@ const texts = async () => {
     walk(result.root, false); return found;
 };
 const ox = 57, oy = 41;
-const place = async title => JSON.parse(await at(`(r => JSON.stringify([r.left, r.top, r.right]))([...document.querySelectorAll('h3')].find(h => h.textContent === ${JSON.stringify(title)}).closest('.vt6azd').getBoundingClientRect())`));
+const place = async title => JSON.parse(await at(`(r => JSON.stringify([r.left, r.top, r.right]))([...document.querySelectorAll('${own.title}')].find(h => h.textContent === ${JSON.stringify(title)}).closest('${own.hit}').getBoundingClientRect())`));
 const hover = async title => { const [left, top] = await place(title); x('mousemove', ox + left + 40, oy + top + 20); await sleep(80); x('mousemove', ox + left + 44, oy + top + 22); await sleep(300); };
-const press = async title => { await hover(title); const [, top, right] = await place(title); x('mousemove', ox + right + 20, oy + top + 14); await sleep(300); if (!pictured) { picture('90-seite-blockieren' + word('', '-en')); pictured = true; } x('click', 1); await sleep(500); };
+const press = async title => { await hover(title); const [, top, right] = await place(title); x('mousemove', ox + right + 20, oy + top + 14); await sleep(300); if (!pictured) { picture('90-seite-blockieren' + tag); pictured = true; } x('click', 1); await sleep(500); };
 let pictured = false;
-const turn = async () => { const [left, top] = JSON.parse(await at(`(r => JSON.stringify([r.left, r.top]))(document.querySelector('potoo-search:not(.A6K0A *)').getBoundingClientRect())`)); x('mousemove', ox + left + (english ? 160 : 218), oy + top + 10); await sleep(100); x('click', 1); await sleep(400); };
-const all = [...titles.slice(0, 4), 'Suppe im Video', ...titles.slice(4)], without = all.filter((_, n) => n !== 1 && n !== 3);
+const turn = async () => { const [left, top] = JSON.parse(await at(`(r => JSON.stringify([r.left, r.top]))(document.querySelector('potoo-search:not(${own.hit} *)').getBoundingClientRect())`)); x('mousemove', ox + left + (english ? 160 : 218), oy + top + 10); await sleep(100); x('click', 1); await sleep(400); };
+const without = all.filter(title => title !== titles[1] && title !== titles[3]), tag = word('', '-en') + (ddg ? '-ddg' : '');
 let plain;
 
 await test('search: nothing blocked, every hit stays, Potoo is hungry', async () => {
     await go(); plain = [...requests];
-    equal(await visible(), all); equal(await bar(), ['visible', true, 'rso']);
+    equal(await visible(), all); equal(await bar(), ['visible', true, own.before]);
     if (!(await texts()).includes(word('Potoo hat noch Hunger.', 'Potoo is still hungry.'))) throw new Error((await texts()).join('|'));
 });
+await test('search: only one bird, even with an extension that reads along', async () => equal(await at(`document.querySelectorAll('potoo-search').length`), 1));
+if (ddg) await test('search: light text on a page that is dark without saying so', async () => equal(await at(`getComputedStyle(document.querySelector('potoo-search')).colorScheme`), 'dark'));
 await test('search: a click on the button blocks the site and what belongs to it', async () => {
     await at('window.clicks = 0'); await press(titles[1]);
     equal(await visible(), without); equal([saved().version, saved().on, saved().block], [1, true, ['spam.example.net']]);
     equal(await at('clicks'), 0);
     const now = await texts(); if (!now.includes(word('Potoo hat 2 Treffer verputzt.', 'Potoo ate 2 results.'))) throw new Error(now.join('|'));
-    x('mousemove', 1100, 780); await sleep(300); picture('91-verputzt' + word('', '-en'));
+    x('mousemove', 1100, 780); await sleep(300); picture('91-verputzt' + tag);
 });
 await test('search: blocked hits are in no picture, even when the page comes in slowly', async () => {
     await go(); equal(await visible(), without);
@@ -1039,7 +1045,7 @@ await test('search: hits that come later are filtered too', async () => {
 await test('search: show and hide again', async () => {
     await go(); await turn(); equal(await visible(), all);
     if (!(await texts()).includes(word('Na gut, hier sind sie wieder.', 'Fine, have them back.'))) throw new Error((await texts()).join('|'));
-    x('mousemove', 1100, 780); await sleep(200); picture('92-wieder-da' + word('', '-en'));
+    x('mousemove', 1100, 780); await sleep(200); picture('92-wieder-da' + tag);
 });
 await test('search: "allow again" on a hit that was brought back', async () => {
     await press(titles[3]); equal(saved().block, []); equal(await visible(), all);
@@ -1048,8 +1054,8 @@ await test('search: "allow again" on a hit that was brought back', async () => {
 await test('search: works with the keyboard too', async () => {
     await go(); equal(await visible(), without);
     const [left, top] = await place(titles[0]); x('mousemove', ox + left + 500, oy + top + 90, 'click', 1); await sleep(200);
-    await at(`[...document.querySelectorAll('h3')].find(h => h.textContent === ${JSON.stringify(titles[2])}).closest('a').focus(); 0`); x('mousemove', 1100, 780); await sleep(200);
-    await at(`[...document.querySelectorAll('h3')].find(h => h.textContent === ${JSON.stringify(titles[0])}).closest('a').focus(); 0`); await sleep(200);
+    await at(`(h => h.closest('a') ?? h.querySelector('a'))([...document.querySelectorAll('${own.title}')].find(h => h.textContent === ${JSON.stringify(titles[2])})).focus(); 0`); x('mousemove', 1100, 780); await sleep(200);
+    await at(`(h => h.closest('a') ?? h.querySelector('a'))([...document.querySelectorAll('${own.title}')].find(h => h.textContent === ${JSON.stringify(titles[0])})).focus(); 0`); await sleep(200);
     x('key', 'Tab'); await sleep(200); x('key', 'Return'); await sleep(500);
     equal(saved().block, ['example.com', 'spam.example.net']); equal((await visible()).includes(titles[0]), false);
     await turn(); await press(titles[0]); equal(saved().block, ['spam.example.net']);
@@ -1058,7 +1064,7 @@ await test('search: with other class names the page stays as it was', async () =
     await go('&mode=kaputt'); equal(await visible(), all); equal(await bar(), null);
     equal(await at(`document.querySelectorAll('[style]').length`), 0);
 });
-await test('search: not on pictures, not on other pages', async () => {
+if (!ddg) await test('search: not on pictures, not on other pages', async () => {
     await go('&udm=2'); equal(await visible(), all); equal(await bar(), null);
 });
 await test('search: the page can neither read the list nor press the button', async () => {
@@ -1076,20 +1082,29 @@ await test('search: switch in the settings, for open pages too', async () => {
     await go(); const id = (await state()).active;
     await act({ action: 'openSettings' }); await sleep(700);
     const knob = `document.querySelector('[role=switch][aria-label*="${word('Treffer', 'results')}"]') ?? [...document.querySelectorAll('[role=switch]')].find(k => k.parentElement.textContent.includes('${word('Treffer aufräumen', 'Tidy up results')}'))`;
-    await shell(`(${knob}).scrollIntoView({ block: 'center' }); 0`); await sleep(300); picture('93-einstellungen' + word('', '-en'));
+    await shell(`(${knob}).scrollIntoView({ block: 'center' }); 0`); await sleep(300); picture('93-einstellungen' + tag);
     await shell(`(${knob}).click(); 0`); await sleep(500);
     equal(saved().on, false); equal(await visible(), all); equal(await bar(), null);
     await go(); equal(await visible(), all); equal(await bar(), null);
     await act({ action: 'openSettings' }); await sleep(500); await shell(`(${knob}).click(); 0`); await sleep(400); equal(saved().on, true);
     await go(); equal(await visible(), without);
 });
+await test('search: a switch for each search engine', async () => {
+    await act({ action: 'openSettings' }); await sleep(500);
+    const knob = name => `[...document.querySelectorAll('[role=switch]')].find(k => k.parentElement.textContent.startsWith('${name}'))`, mine = ddg ? 'DuckDuckGo' : 'Google', other = ddg ? 'Google' : 'DuckDuckGo';
+    await shell(`${knob(other)}.click(); 0`); await sleep(400); equal(await visible(), without);
+    await shell(`${knob(mine)}.click(); 0`); await sleep(400); equal(saved().engines, { duckduckgo: false, google: false }); equal(await visible(), all);
+    await go(); equal(await visible(), all); equal(await bar(), null);
+    await act({ action: 'openSettings' }); await sleep(500); await shell(`${knob(mine)}.click(); 0`); await sleep(400); await go(); equal(await visible(), without);
+});
 await test('search: "allow again" in the settings', async () => {
     await act({ action: 'openSettings' }); await sleep(500);
     await shell(`[...document.querySelectorAll('button')].find(b => b.textContent === '${word('Wieder erlauben', 'Allow again')}').click(); 0`); await sleep(500);
     equal(saved().block, []); equal(await visible(), all);
 });
+await test('search: Chromium asks nobody behind our back', async () => equal(fs.existsSync(`${data}/other-requests`) ? fs.readFileSync(`${data}/other-requests`, 'utf8').split('\n').filter(l => l && !l.startsWith('/favicon.ico')).map(l => l.slice(0, 80)) : [], []));
 await test('search: the list never holds what was searched for', async () => {
-    equal(Object.keys(saved()).sort(), ['block', 'on', 'version']);
+    equal(Object.keys(saved()).sort(), ['block', 'engines', 'on', 'version']);
     equal(fs.readFileSync(`${folder}/search-filter.json`, 'utf8').includes('suppe'), false);
 });
 }
