@@ -62,21 +62,32 @@ def choose(ours, stable, crates, extended):
     return best
 
 
+def cef_builds():
+    """The official builds. Old ones have another scheme (3.3626.1895.g7001d56): only the new ones, like 158.0.7+g8900448+chromium-…"""
+    return [b for b in get('https://cef-builds.spotifycdn.com/index.json')['linux64']['versions'] if re.match(r'\d+\.\d+\.\d+\+', b['cef_version'])]
+
+
+def cef_crates():
+    return [v['num'] for v in get('https://crates.io/api/v1/crates/cef/versions')['versions'] if not v['yanked'] and '+' in v['num'] and '-' not in v['num']]
+
+
+def chromium_in(cef):
+    return next(b['chromium_version'] for b in cef_builds() if b['cef_version'].startswith(cef + '+'))
+
+
 def main():
     built = (ROOT / '.cef-path').read_text().strip()
     ours_cef = re.search(r'potoo-cef-(\d+\.\d+\.\d+)$', built).group(1)
     try:
-        builds = get('https://cef-builds.spotifycdn.com/index.json')['linux64']['versions']
+        builds = cef_builds()
         chrome = history('linux', 'stable', 60)
         # Only listed for Windows and Mac, but it is the same source code
         long = history('win', 'extended', 60)
-        crates = [v['num'] for v in get('https://crates.io/api/v1/crates/cef/versions')['versions'] if not v['yanked'] and '+' in v['num'] and '-' not in v['num']]
+        crates = cef_crates()
     except OSError as e:
         print(f'Keine Verbindung: {e}', file=sys.stderr)
         return 3
 
-    # Old builds have another scheme (3.3626.1895.g7001d56): only the new ones, like 158.0.7+g8900448+chromium-…
-    builds = [b for b in builds if re.match(r'\d+\.\d+\.\d+\+', b['cef_version'])]
     full = {b['cef_version'].split('+')[0]: b['chromium_version'] for b in builds}
     stable = {b['cef_version'].split('+')[0]: b['chromium_version'] for b in builds if b['channel'] == 'stable'}
     ours, extended = full[ours_cef], {major(v) for v, _ in long}

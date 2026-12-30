@@ -43,7 +43,7 @@ if [ -n "$probe" ]; then say "Würde CEF $cef bauen und als Potoo $number speich
 tell "Potoo-Update" "Neues Chromium mit Sicherheitskorrekturen. Es wird jetzt im Hintergrund gebaut, das dauert ein paar Stunden."
 # Back to how it was. $2: what is already changed
 fail() {
-    git checkout -q -- Cargo.toml Cargo.lock browser/Cargo.toml flatpak/potoo.metainfo.xml
+    git checkout -q -- Cargo.toml Cargo.lock browser/Cargo.toml flatpak/potoo.metainfo.xml tools/github/engine
     if [ "${2:-}" = getauscht ]; then
         rm -rf dist-kaputt; mv dist dist-kaputt; mv dist-old dist; echo "$old_cef" > .cef-path
         tools/flatpak.sh >> "$log" 2>&1; flatpak make-current --user io.github.lamahrr.Potoo master
@@ -54,19 +54,7 @@ fail() {
 }
 old_cef=$(cat .cef-path)
 chromium=$(python3 -I tools/sicherheit.py --chromium "$cef") || fail "Keine Verbindung."
-sed -i "s/^version = \".*\"/version = \"$number\"/" Cargo.toml
-python3 -I - "$number" "$chromium" <<'END'
-import datetime, sys
-path, (number, chromium) = 'flatpak/potoo.metainfo.xml', sys.argv[1:]
-text = open(path).read()
-entry = f'''    <release version="{number}" date="{datetime.date.today()}">
-      <description>
-        <p>Security fixes: Chromium {chromium}</p>
-      </description>
-    </release>
-'''
-open(path, 'w').write(text.replace('  <releases>\n', '  <releases>\n' + entry, 1))
-END
+python3 -I tools/neue-version.py "$cef" "${target#* }" "$chromium" > /dev/null || fail "Die Versionsnummer ließ sich nicht setzen."
 tools/update.sh >> "$log" 2>&1 || fail "Bau oder Test von CEF $cef ist fehlgeschlagen."
 [ ! -e dist-next/.fertig ] || fail "Potoo läuft gerade aus dem Projektordner."
 tools/flatpak.sh >> "$log" 2>&1 || fail "Das Flatpak ließ sich nicht bauen." getauscht

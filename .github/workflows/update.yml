@@ -1,0 +1,45 @@
+# Is there a newer CEF from potoo-engine? Then Potoo is built with it, tested and saved as a new version.
+# If something fails, GitHub sends a mail. The same CEF is tried twice, then somebody has to look.
+name: Update
+on:
+  schedule:
+    - cron: '47 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: update
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      cef: ${{ steps.next.outputs.cef }}
+      crate: ${{ steps.next.outputs.crate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tools/github/next.py --test
+      - id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # GitHub switches timers off after 60 days without a change in the repository
+          gh workflow enable update.yml || true
+          read -r cef crate <<< "$(tools/github/next.py)"
+          [ -n "$cef" ] || { echo "Up to date"; exit 0; }
+          echo "New: CEF $cef"
+          failed=$(gh run list --workflow update.yml --limit 100 --json conclusion,createdAt \
+              --jq "[.[] | select(.conclusion == \"failure\" and .createdAt > \"$(git log -1 --format=%cI | date -u -f - +%FT%TZ)\")] | length")
+          [ "$failed" -lt 2 ] || { echo "::error::Failed $failed times since the last change, not trying CEF $cef again"; exit 1; }
+          echo "cef=$cef" >> "$GITHUB_OUTPUT"; echo "crate=$crate" >> "$GITHUB_OUTPUT"
+  build:
+    needs: look
+    if: ${{ needs.look.outputs.cef != '' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build.yml
+    with:
+      cef: ${{ needs.look.outputs.cef }}
+      crate: ${{ needs.look.outputs.crate }}
+      release: true

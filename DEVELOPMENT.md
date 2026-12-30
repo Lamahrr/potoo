@@ -38,9 +38,15 @@ Text in the interface always comes in both languages: `T('de', 'en')` in JS, `st
 
 `libffmpeg.so` from a CEF with H.264 must not be passed on. The Flatpak contains a free one that uses the decoders of the Flatpak runtime (`codecs/`).
 
-**On GitHub:** Actions > Build (`.github/workflows/build.yml`, by hand) takes the CEF that belongs to `Cargo.lock` from
+**On GitHub:** Actions > Build (`.github/workflows/build.yml`) takes the CEF named in `tools/github/engine` from
 [potoo-engine](https://github.com/Lamahrr/potoo-engine), builds Potoo and the Flatpak and runs all tests, in about 16 minutes.
 The Flatpak is kept with the run for 14 days. There is no graphics card, so crashes of a driver do not show up.
+
+**Security updates without anybody's help:** potoo-engine builds every new CEF. `update.yml` looks for it every six hours,
+raises the number (`tools/neue-version.py`), builds, runs all tests and only then commits, tags and puts `potoo.flatpak` into
+the release (`tools/github/release.sh`). The repository potoo-updates takes it from there, signs it and puts it online. After
+two failures it waits for a change on main. So `git pull` before you start working. For a version of your own:
+`tools/version.sh save`, push, then Actions > Build with "release" ticked.
 
 ## How it works
 

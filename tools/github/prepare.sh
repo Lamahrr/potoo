@@ -27,16 +27,16 @@ flatpak install --user --noninteractive flathub org.flatpak.Builder org.freedesk
     org.electronjs.Electron2.BaseApp//25.08 org.freedesktop.Platform.codecs-extra//25.08-extra > /dev/null
 node --version; flatpak list --user --columns=application,branch
 
-# The CEF that belongs to the cef crate in Cargo.lock
-crate=$(sed -n '/^name = "cef-dll-sys"$/{n;s/version = "\(.*\)"/\1/p}' Cargo.lock); cef=${crate#*+}
+cef=$(cat tools/github/engine)
 name=potoo-cef-$cef; mkdir -p target/engine
 from=https://github.com/Lamahrr/potoo-engine/releases/download/cef-$cef
 curl -fsSL --retry 3 -o "target/engine/$name.tar.xz" "$from/$name.tar.xz"
 curl -fsSL --retry 3 -o "target/engine/$name.tar.xz.sha256" "$from/$name.tar.xz.sha256"
 (cd target/engine && sha256sum -c "$name.tar.xz.sha256" && tar xJf "$name.tar.xz" && rm "$name.tar.xz")
 folder=$PWD/target/engine/$name
-# cef-dll-sys only takes a folder with this note in it
-printf '{ "type": "minimal", "name": "cef_binary_%s+potoo_linux64_minimal.tar.bz2", "sha1": "" }\n' "$cef" > "$folder/archive.json"
+# cef-dll-sys only takes a folder with this note in it, and none that is newer than itself. A newer CEF of the same
+# branch has the same interface, so the note names the branch.
+printf '{ "type": "minimal", "name": "cef_binary_%s.0.0+potoo_linux64_minimal.tar.bz2", "sha1": "" }\n' "${cef%%.*}" > "$folder/archive.json"
 ln -s libffmpeg.so "$folder/libffmpeg-frei.so"   # This one is the free one already
 echo "$folder" > .cef-path
 mkdir -p target/codecs/vid && cp tools/github/he.m4a target/codecs/vid/
