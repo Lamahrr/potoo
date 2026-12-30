@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."
 
 sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/share/swift /opt/ghc /usr/local/.ghcup
 sudo apt-get update -qq
-sudo apt-get install -y -qq --no-install-recommends clang cmake ninja-build pkg-config flatpak xvfb openbox xdotool imagemagick ffmpeg \
+sudo apt-get install -y -qq --no-install-recommends clang cmake ninja-build pkg-config flatpak xvfb openbox xdotool x11-utils imagemagick ffmpeg \
     dbus-x11 python3-dbus python3-gi python3-pil fonts-noto-core fonts-noto-color-emoji sqlite3 \
     libnss3 libasound2t64 libatk-bridge2.0-0t64 libcups2t64 libgbm1 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libpango-1.0-0 > /dev/null
 sudo locale-gen de_DE.UTF-8 en_US.UTF-8 > /dev/null
