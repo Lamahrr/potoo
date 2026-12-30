@@ -38,6 +38,10 @@ Text in the interface always comes in both languages: `T('de', 'en')` in JS, `st
 
 `libffmpeg.so` from a CEF with H.264 must not be passed on. The Flatpak contains a free one that uses the decoders of the Flatpak runtime (`codecs/`).
 
+**On GitHub:** Actions > Build (`.github/workflows/build.yml`, by hand) takes the CEF that belongs to `Cargo.lock` from
+[potoo-engine](https://github.com/Lamahrr/potoo-engine), builds Potoo and the Flatpak and runs all tests, in about 16 minutes.
+The Flatpak is kept with the run for 14 days. There is no graphics card, so crashes of a driver do not show up.
+
 ## How it works
 
 - Normal tabs are real Chrome tabs in one Chrome view (patch, `--cef-views-tabbed`), so extensions see them. Private tabs are Alloy views.
