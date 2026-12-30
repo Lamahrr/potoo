@@ -7,7 +7,7 @@ cp -r target/smoke/engine.dat target/smoke/lists "$data/potoo-browser-neu/shield
 box() { distrobox enter browserdev -- env DISPLAY=:99 "$@"; }
 box sh -c 'Xvfb :99 -screen 0 1280x820x24 >/dev/null 2>&1 & openbox >/dev/null 2>&1 & wait' & screen=$!
 sleep 2
-env -u WAYLAND_DISPLAY DISPLAY=:99 XDG_DATA_HOME="$data" POTOO_DEBUG=1 ./dist/potoo-browser --neu \
+env -u WAYLAND_DISPLAY DISPLAY=:99 XDG_DATA_HOME="$data" POTOO_DEBUG=1 ./dist/potoo-browser --neu --mute-audio \
     --ozone-platform=x11 > target/visual-neu.log 2>&1 & browser=$!
 shot() { box import -window root "$shots/neu-$1.png"; }
 x() { box xdotool "$@"; }

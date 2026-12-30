@@ -50,9 +50,9 @@ END
     local google= trust=(); case $name in suchfilter*)
         openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=www.google.com -keyout "$data/key.pem" -out "$data/cert.pem" 2>/dev/null
         google=", MAP www.google.com 127.0.0.1:$((port + 1001)), MAP duckduckgo.com 127.0.0.1:$((port + 1001))"; trust=(--ignore-certificate-errors);; esac
-    local start=(env -u WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS="$bus" PATH="$data/bin:$PATH" DISPLAY="$display" HOME="$data/home" XDG_CONFIG_HOME="$data/config" XDG_DATA_HOME="$data" XDG_CACHE_HOME="$data/cache" POTOO_DEBUG=1
+    local start=(env -u WAYLAND_DISPLAY PULSE_SERVER=unix:/nonexistent PIPEWIRE_REMOTE=none DBUS_SESSION_BUS_ADDRESS="$bus" PATH="$data/bin:$PATH" DISPLAY="$display" HOME="$data/home" XDG_CONFIG_HOME="$data/config" XDG_DATA_HOME="$data" XDG_CACHE_HOME="$data/cache" POTOO_DEBUG=1
         "${language[@]}"
-        "${POTOO_DIST:-dist}"/potoo-browser --neu --ozone-platform=x11 "${extensions[@]}")
+        "${POTOO_DIST:-dist}"/potoo-browser --neu --ozone-platform=x11 --mute-audio "${extensions[@]}")
     "${start[@]}" --remote-debugging-port=$port --host-resolver-rules="MAP *.example 127.0.0.1$google" "${trust[@]}" \
         --use-fake-device-for-media-stream --unsafely-treat-insecure-origin-as-secure=http://potoo-test.example:$((port + 1)) > "$log.log" 2>&1 & browser=$!
     distrobox enter browserdev -- env DISPLAY="$display" timeout 120 node tools/e2e-neu.mjs "$name" $port "$data" "$PWD/target/shots" & tests=$!

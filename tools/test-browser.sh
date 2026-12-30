@@ -18,7 +18,7 @@ if [ -z "${POTOO_VISIBLE:-}" ]; then
     exec 5< <(exec dbus-daemon --config-file=tools/stiller-bus.conf --nofork --print-address=1); bus_pid=$!; read -r bus <&5
     screen=(env -u WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS="$bus" DISPLAY="$display"); flags=(--ozone-platform=x11)
 fi
-XDG_DATA_HOME=$data POTOO_DEBUG=1 "${screen[@]}" "${POTOO_DIST:-dist}/potoo-browser" ${POTOO_FLAGS:-} "${flags[@]}" --remote-debugging-port=$port --host-resolver-rules='MAP potoo-test.example 127.0.0.1' about:blank > "target/test-$port.log" 2>&1 &
+XDG_DATA_HOME=$data POTOO_DEBUG=1 "${screen[@]}" "${POTOO_DIST:-dist}/potoo-browser" --mute-audio ${POTOO_FLAGS:-} "${flags[@]}" --remote-debugging-port=$port --host-resolver-rules='MAP potoo-test.example 127.0.0.1' about:blank > "target/test-$port.log" 2>&1 &
 pid=$!
 for _ in $(seq 40); do curl -s localhost:$port/json/version >/dev/null && break; sleep 0.25; done
 distrobox enter browserdev -- timeout 60 node tools/e2e.mjs "${POTOO_PAGES:-tabs}" "$port"; result=$?

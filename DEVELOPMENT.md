@@ -59,6 +59,7 @@ two failures it waits for a change on main. So `git pull` before you start worki
 - Sleeping tabs use Chrome's own discarding: the page goes, the tab stays.
 - Only Potoo's own window may send commands to the interface. The check is on the browser, not on the address.
 - What goes into the interface is passed as JSON and set as `textContent`.
+- The user's colour is a hue and an amount (`tint` in `settings.rs`, `paint()` in `shell.js`). All colours come from the two at the top of `shell.css`; `var(--h, h)` keeps a colour as it is where the user wants none. The bird stays purple.
 - For passwords the origin comes from the frame's real address. Potoo fills in only after a click and never carries a password from https to http.
 - The search filter hides hits on the page that has already arrived and asks nobody. `browser/src/search/engines.json` holds the selectors, `filter.js` works in the page, `search.rs` keeps the list in `search-filter.json`. The page process answers block or not per host, so the list never gets into the page. When a selector no longer fits, nothing happens.
 - `shields::lists::FIXES` holds Potoo's corrections to the lists. Raise `FIXES_VERSION` after a change. `POTOO_DEBUG=1` prints every blocked address.

@@ -522,8 +522,8 @@ fn layout() {
     }
 }
 
-/// Covers the square corners of the page with the window colour, leaving a rounded card.
-fn apply_theme(dark: bool) {
+/// Covers the square corners of the page with the window colour (--bg of the bars in shell.css), leaving a rounded card.
+fn apply_theme(dark: bool, color: [u8; 3]) {
     let Some((window, old)) = with(|shell| {
         shell.dark = dark;
         (shell.window.clone(), std::mem::take(&mut shell.corners))
@@ -533,7 +533,6 @@ fn apply_theme(dark: bool) {
     for corner in old {
         corner.destroy();
     }
-    let color = if dark { [0x0E, 0x0E, 0x10] } else { [0xF3, 0xF3, 0xF5] }; // --bg in shell.css
     window.set_background_color(u32::from_be_bytes([0xFF, color[0], color[1], color[2]]));
     // Chrome's own parts (side panels, bars) too, also after a private tab, see "set" below
     window.theme_changed();
@@ -1252,7 +1251,7 @@ pub fn render() {
                 })
             })
             .collect();
-        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": updates::available() || updates::ready(), "antics": settings::on("antics"), "pinned": extensions::pinned(), "closed": shell.closed.iter().rev().take(6).map(|(url, title)| json!({ "title": title, "site": state::site_of(url) })).collect::<Vec<_>>() })
+        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": updates::available() || updates::ready(), "antics": settings::on("antics"), "tint": settings::tint(), "pinned": extensions::pinned(), "closed": shell.closed.iter().rev().take(6).map(|(url, title)| json!({ "title": title, "site": state::site_of(url) })).collect::<Vec<_>>() })
     }) else {
         return;
     };
@@ -1361,7 +1360,10 @@ fn act(message: &Value) -> Option<()> {
             );
         }
         "refresh" => render(),
-        "theme" => apply_theme(message["dark"].as_bool()?),
+        "theme" => {
+            let part = |i: usize| message["color"][i].as_u64().and_then(|part| u8::try_from(part).ok());
+            apply_theme(message["dark"].as_bool()?, [part(0)?, part(1)?, part(2)?]);
+        }
         "menu" => {
             let clicked = message["clicked"] == true;
             if let Some(menu) = with(|shell| shell.menu.clone()).filter(|_| clicked) {
@@ -1450,6 +1452,9 @@ fn act(message: &Value) -> Option<()> {
             if let Some(window) = with(|shell| shell.window.clone()).filter(|_| message["name"] == "theme") {
                 // It does not notice by itself any more once a private tab has been closed.
                 window.theme_changed();
+            }
+            if message["name"].as_str()?.starts_with("tint") {
+                render();
             }
             send_settings();
         }

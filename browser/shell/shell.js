@@ -42,6 +42,7 @@ const shell = globalThis.shell = {
         $('mini').ariaPressed = String(tab?.video === 'mini');
         $('mini').title = tab?.video === 'mini' ? T('Video zurückholen (Alt+P)', 'Bring the video back (Alt+P)') : T('Video im Mini-Fenster (Alt+P)', 'Video in mini window (Alt+P)');
         document.body.classList.toggle('calm', !state.antics);
+        if (state.tint) paint(...state.tint);
         renderTabs();
         const shield = $('shield');
         shield.disabled = !tab?.site;
@@ -932,6 +933,30 @@ function choice(name, title, hint, options, value) {
     list.addEventListener('change', () => send('set', { name, value: list.value }));
     return setting(title, hint, list);
 }
+const TINTS = [['none', T('Schwarz und Weiß', 'Black and white')], ['25 60', T('Rot', 'Red')], ['52 60', 'Orange'], ['85 60', 'Gold'], ['120 60', T('Limette', 'Lime')], ['150 60', T('Grün', 'Green')],
+    ['190 60', T('Türkis', 'Teal')], ['230 60', T('Himmelblau', 'Sky blue')], ['262 60', T('Blau', 'Blue')], ['300 60', T('Lila', 'Purple')], ['350 60', 'Pink']];
+// Dots to choose from, or a colour of one's own. It shows while the slider moves and is saved when it stops.
+function tints(tint, where) {
+    const dots = make('div', '', { id: 'dots', role: 'radiogroup', ariaLabel: T('Farbe', 'Colour') });
+    dots.append(...TINTS.map(([value, name]) => {
+        const dot = make('button', '', { role: 'radio', ariaChecked: String(value === tint), ariaLabel: name, title: name });
+        dot.style.setProperty('--dot', parseInt(value) || 0);
+        dot.addEventListener('click', () => send('set', { name: 'tint', value }));
+        return dot;
+    }));
+    const [hue, amount] = tint === 'none' ? [300, 60] : tint.split(' ');
+    const slider = (id, max, value, label) => make('input', '', { type: 'range', id, min: 0, max, value, ariaLabel: label, title: label });
+    const sliders = [slider('hue', 359, hue, T('Farbton', 'Hue')), slider('amount', 100, amount, T('Kräftigkeit', 'Strength'))];
+    const chosen = () => sliders.map(slider => slider.value).join(' ');
+    for (const slider of sliders) {
+        slider.addEventListener('input', () => paint(chosen(), where));
+        slider.addEventListener('change', () => send('set', { name: 'tint', value: chosen() }));
+    }
+    return [setting(T('Farbe', 'Colour'), T('Für die Oberfläche von Potoo. Websites bleiben, wie sie sind, und der Vogel bleibt lila', 'For Potoo itself. Websites stay as they are, and the bird stays purple'), dots),
+        setting(T('Eigene Farbe', 'Your own colour'), T('Links der Farbton, rechts wie kräftig er ist', 'The hue on the left, how strong it is on the right'), ...sliders),
+        ...(tint === 'none' ? [] : [choice('tintWhere', T('Wo die Farbe hinkommt', 'Where the colour goes'), T('Die Leisten sind die Tabs links und die Zeile oben', 'The bars are the tabs on the left and the line at the top'),
+            [['all', T('Überall', 'Everywhere')], ['bars', T('Nur auf die Leisten', 'Only on the bars')], ['rest', T('Überall außer auf die Leisten', 'Everywhere but the bars')]], where)])];
+}
 function toggle(name, title, hint, value, run = value => send('set', { name, value })) {
     const knob = make('button', '', { className: 'switch', role: 'switch', ariaChecked: String(value), ariaLabel: title });
     knob.addEventListener('click', () => run(knob.ariaChecked !== 'true'));
@@ -975,7 +1000,7 @@ const KEYS = EN ? [['Ctrl+T', 'New tab'], ['Ctrl+Shift+N', 'Private tab'], ['Ctr
     ['Strg+Umschalt+L', 'Anmeldedaten noch einmal anbieten'], ['Alt+X', 'Etwas auf der Seite ausblenden'], ['Alt+P', 'Video im Mini-Fenster'], ['Strg+D', 'Lesezeichen setzen'], ['Strg+Umschalt+O', 'Lesezeichen zeigen'], ['Strg+H', 'Verlauf'], ['Strg+P', 'Drucken'],
     ['Strg+Plus / Minus / 0', 'Größer, kleiner, normal'], ['Strg+Umschalt+R', 'Neu laden ohne Zwischenspeicher'], ['F11', 'Vollbild'], ['F12', 'Entwicklerwerkzeuge'], ['Strg+Komma', 'Einstellungen']];
 function renderSettings({ values, engines, sites, hidden, search, update, flatpak, blocked, lists, chromium, version }) {
-    const top = $('pages').scrollTop, focused = [...$('pages').querySelectorAll('button, select')].indexOf(document.activeElement);
+    const top = $('pages').scrollTop, focused = [...$('pages').querySelectorAll('button, select, input')].indexOf(document.activeElement);
     const age = EN ? (lists === null ? 'never loaded' : lists < 3600 ? 'just updated' : lists < 86400 ? `updated ${Math.round(lists / 3600)} h ago`
         : `updated ${Math.round(lists / 86400)} ${Math.round(lists / 86400) === 1 ? 'day' : 'days'} ago`)
         : lists === null ? 'noch nie geladen' : lists < 3600 ? 'gerade aktualisiert' : lists < 86400 ? `vor ${Math.round(lists / 3600)} Std. aktualisiert`
@@ -989,6 +1014,7 @@ function renderSettings({ values, engines, sites, hidden, search, update, flatpa
         make('h2', T('Allgemein', 'General')),
         choice('search', T('Suchmaschine', 'Search engine'), T('Für alles, was du ins Suchfeld tippst', 'For everything you type into the search box'), engines, values.search),
         choice('theme', T('Aussehen', 'Appearance'), T('Gilt auch für Websites, die beides können', 'Also for websites that offer both'), [['system', T('Wie das System', 'Like the system')], ['light', T('Hell', 'Light')], ['dark', T('Dunkel', 'Dark')]], values.theme),
+        ...tints(values.tint, values.tintWhere),
         toggle('restore', T('Tabs wiederherstellen', 'Restore tabs'), T('Öffnet beim Start die Tabs vom letzten Mal. Sie laden erst, wenn du sie ansiehst', 'Opens the tabs from last time at the start. They load once you look at them'), values.restore),
         toggle('askFolder', T('Speicherort erfragen', 'Ask where to save'), T('Fragt bei jedem Download, wohin er soll', 'Asks with every download where it should go'), values.askFolder),
         toggle('sleepTabs', T('Tabs schlafen legen', 'Let tabs sleep'), T('Tabs, die du 30 Minuten nicht angesehen hast, geben ihren Speicher frei. Ein Klick weckt sie', 'Tabs you have not looked at for 30 minutes give their memory back. A click wakes them'), values.sleepTabs),
@@ -1022,7 +1048,7 @@ function renderSettings({ values, engines, sites, hidden, search, update, flatpa
         ]),
         make('h2', T('Tastenkürzel', 'Keyboard shortcuts')), keys);
     $('pages').scrollTop = top;
-    if (focused >= 0) $('pages').querySelectorAll('button, select')[focused]?.focus();
+    if (focused >= 0) $('pages').querySelectorAll('button, select, input')[focused]?.focus();
 }
 
 // Deleting everything takes a second click.
@@ -1132,7 +1158,24 @@ const tick = () => {
 tick();
 
 const dim = matchMedia('(prefers-color-scheme: dark)');
-const theme = () => send('theme', { dark: dim.matches });
+// The colour the user has chosen, like "300 60" (hue and amount), and where it goes. See the top of shell.css.
+function paint(tint, where) {
+    const root = document.documentElement, [hue, amount] = tint.split(' ');
+    if (tint === 'none') delete root.dataset.tint; else root.dataset.tint = where;
+    root.style.setProperty('--hue', hue === 'none' ? 300 : hue);
+    root.style.setProperty('--amount', (amount ?? 60) / 100);
+    if (!menu) theme();
+}
+// The window needs the colour of the bars too: for the corners of the page, and before anything is drawn.
+const pixel = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+let told = '';
+function theme() {
+    pixel.fillStyle = getComputedStyle(document.body).backgroundColor;
+    pixel.fillRect(0, 0, 1, 1);
+    const color = [...pixel.getImageData(0, 0, 1, 1).data.slice(0, 3)], now = `${dim.matches} ${color}`;
+    if (now !== told) send('theme', { dark: dim.matches, color });
+    told = now;
+}
 if (menu) {
     send('refresh');
 } else {

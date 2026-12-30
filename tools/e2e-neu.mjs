@@ -529,6 +529,43 @@ await test('tab menu: Esc closes it, then the keys reach the page again', async 
     key('ctrl+f'); await sleep(400); equal(await shell(`!$('find').hidden`), true);
     key('Escape'); await sleep(300);
 });
+await test('a colour for the interface: everywhere, on the bars, everywhere else', async () => {
+    const at = (x, y) => [...execFileSync('import', ['-window', 'root', '-crop', `1x1+${x}+${y}`, '-depth', '8', 'rgb:-'])], grey = ([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b) < 8;
+    // The bar on the left, the corner of the page that shell.rs draws, and the settings page
+    const look = async () => { await sleep(500); return [at(28, 400), at(600, 36), at(90, 600)].map(grey); };
+    const saved = () => { const { tint, tintWhere } = JSON.parse(fs.readFileSync(`${data}/potoo-browser-neu/settings.json`, 'utf8')); return `${tint} ${tintWhere}`; };
+    await act({ action: 'openSettings' }); await sleep(600);
+    equal(await shell(`$('dots').children.length + ' ' + !!document.querySelector('[aria-label="Wo die Farbe hinkommt"]')`), '11 false'); equal(await look(), [true, true, true]);
+    await shell(`$('dots').querySelector('[title="Grün"]').click(); 0`); equal(await look(), [false, false, false]); picture('97-gruen'); equal(saved(), '150 60 all');
+    equal(await shell(`$('dots').querySelector('[aria-checked="true"]').title`), 'Grün');
+    const where = place => shell(`{ const list = document.querySelector('[aria-label="Wo die Farbe hinkommt"]'); list.value = '${place}'; list.dispatchEvent(new Event('change')); } 0`);
+    await where('bars'); equal(await look(), [false, false, true]); picture('98-leisten');
+    await where('rest'); equal(await look(), [true, true, false]);
+    // The sliders show the colour at once and save it when let go
+    await shell(`$('hue').value = 40; $('hue').dispatchEvent(new Event('input')); 0`); equal(saved(), '150 60 rest'); equal(await shell(`document.documentElement.style.getPropertyValue('--hue')`), '40');
+    await shell(`$('hue').dispatchEvent(new Event('change')); 0`); await sleep(300); equal(saved(), '40 60 rest');
+    for (const bad of ['360 50', '40 101', '40', '40 60 1', 'red', '-1 5', 7]) await act({ action: 'set', name: 'tint', value: bad });
+    await act({ action: 'set', name: 'tintWhere', value: 'nowhere' }); await sleep(300); equal(saved(), '40 60 rest');
+    // Every colour stays readable: text, small text and the button, in light and dark
+    const worst = await shell(`(() => {
+        const ink = color => { pixel.fillStyle = color; pixel.fillRect(0, 0, 1, 1); const [r, g, b] = [...pixel.getImageData(0, 0, 1, 1).data].map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+        const root = document.documentElement, before = root.style.cssText, probe = document.body.appendChild(document.createElement('i')), worst = {};
+        root.dataset.tint = 'all';
+        const color = value => { probe.style.color = value; return ink(getComputedStyle(probe).color); };
+        for (const scheme of ['light', 'dark']) for (let hue = 0; hue < 360; hue += 15) for (const amount of [0, .3, .6, 1]) {
+            root.style.colorScheme = scheme; root.style.setProperty('--hue', hue); root.style.setProperty('--amount', amount);
+            for (const [front, back] of [['--text', '--bg'], ['--text', '--line'], ['--muted', '--bg'], ['--muted', '--raised'], ['--accent', '--bg']]) {
+                const [a, b] = [color('var(' + front + ')'), color('var(' + back + ')')], ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05), name = front + ' ' + back;
+                worst[name] = Math.min(worst[name] ?? 99, ratio);
+            }
+        }
+        probe.remove(); root.style.cssText = before; paint(...state.tint); return JSON.stringify(worst);
+    })()`);
+    console.log('       contrast at worst', worst.replace(/(\.\d)\d+/g, '$1'));
+    for (const [name, ratio] of Object.entries(JSON.parse(worst))) if (ratio < (name.startsWith('--text') ? 7 : 4.5)) throw new Error(`${name}: ${ratio}`);
+    await shell(`$('dots').firstElementChild.click(); 0`); await act({ action: 'set', name: 'tintWhere', value: 'all' }); equal(await look(), [true, true, true]);
+    await act({ action: 'closeLibrary' }); key('Escape'); await sleep(300);
+});
 await test('settings: search engine, theme, switches', async () => {
     key('ctrl+comma'); await until('page', () => shell(`!!document.querySelector('.setting')`)); await sleep(900); picture('26-einstellungen');
     const choose = (name, value) => shell(`(e => { e.value = '${value}'; e.dispatchEvent(new Event('change')); })(document.querySelector('select[aria-label=${name}]'))`);
@@ -536,7 +573,7 @@ await test('settings: search engine, theme, switches', async () => {
     const flip = name => shell(`document.querySelector('.switch[aria-label="${name}"]').click()`);
     await flip('Speicherort erfragen'); await sleep(300); await flip('Speicherort erfragen'); await sleep(300);
     await flip('Cookies von Drittanbietern'); await sleep(300);
-    equal(await settings(), { antics: true, askFolder: false, autoMini: false, restore: true, search: 'duckduckgo', sleepTabs: true, theme: 'system', thirdParty: true });
+    equal(await settings(), { antics: true, askFolder: false, autoMini: false, restore: true, search: 'duckduckgo', sleepTabs: true, theme: 'system', thirdParty: true, tint: 'none', tintWhere: 'all' });
     const dark = () => shell(`matchMedia('(prefers-color-scheme: dark)').matches`);
     await choose('Aussehen', 'light'); await until('light', async () => !(await dark())); await sleep(500); picture('27-hell');
     equal(await inPage('/links', `matchMedia('(prefers-color-scheme: dark)').matches`), false);
