@@ -180,7 +180,10 @@ const shell = globalThis.shell = {
         game.best = kept.flight ?? 0;
         bird.arrive(false, { eaten: total, eatenToday, open: state.tabs.length, antics: state.antics, review: welcome ? null : week, born, medal: !!kept.boss });
         if (welcome) { greet(welcome); return; }
-        if (state.antics && total >= 10_000 && kept.boss === false) boss.start(false);
+        // The first start page after an update
+        if (kept.updated) send('keepsake', { name: 'version' });
+        if (state.antics && kept.updated && !newYear.shown) bird.say('updated', 9000);
+        else if (state.antics && total >= 10_000 && kept.boss === false) boss.start(false);
         // Asks once. If nobody answers, again after a later start of Potoo, but three times at most.
         else if (state.antics && total >= 5000 && kept.snack < 3 && !snackAsked && !newYear.shown) {
             snackAsked = true;

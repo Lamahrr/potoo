@@ -272,15 +272,16 @@ pub fn week(name: &str) -> serde_json::Value {
     serde_json::json!({ "eaten": total.saturating_sub(week.start), "site": favourite(&week.sites), "last": week.last })
 }
 
-/// The bird has told about the last week.
-/// What the bird keeps: the beaten ad boss, the best night flight, and how often it has asked for a snack.
+/// What the bird keeps: the beaten ad boss, the best night flight, how often it has asked for a snack, and the
+/// version it has last seen.
 pub fn keepsakes() -> serde_json::Value {
     let saved = fs::read(data_dir().join("keepsakes.json")).unwrap_or_default();
     let saved: serde_json::Value = serde_json::from_slice(&saved).unwrap_or_default();
-    serde_json::json!({ "boss": saved["boss"] == true, "flight": saved["flight"].as_u64().unwrap_or(0), "snack": saved["snack"].as_u64().unwrap_or(0) })
+    serde_json::json!({ "boss": saved["boss"] == true, "flight": saved["flight"].as_u64().unwrap_or(0), "snack": saved["snack"].as_u64().unwrap_or(0),
+        "version": saved["version"].as_str(), "updated": saved["version"] != env!("CARGO_PKG_VERSION") })
 }
 
-/// Notes the beaten boss, or a night flight if it is the best yet.
+/// Notes the beaten boss, a night flight if it is the best yet, or that the bird knows this version.
 pub fn keep(name: &str, value: &serde_json::Value) {
     let mut kept = keepsakes();
     match name {
@@ -293,13 +294,16 @@ pub fn keep(name: &str, value: &serde_json::Value) {
             Some(times) => kept["snack"] = serde_json::json!(times.min(3)),
             None => return,
         },
+        "version" => kept["version"] = serde_json::json!(env!("CARGO_PKG_VERSION")),
         _ => return,
     }
+    kept.as_object_mut().unwrap().remove("updated");
     if let Err(error) = fs::write(data_dir().join("keepsakes.json"), kept.to_string()) {
         eprintln!("potoo: cannot save keepsakes.json: {error}");
     }
 }
 
+/// The bird has told about the last week.
 pub fn told_week() {
     let mut week = WEEK.lock().unwrap();
     week.last = None;

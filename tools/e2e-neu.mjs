@@ -617,6 +617,18 @@ await test('the bird asks for a snack at 5,000 ads, and takes no for an answer',
     await start(5000, 0); equal(await sentBy(`document.querySelector('#says .snack').click()`), [{ action: 'go', url: 'https://buymeacoffee.com/lamahr', newTab: true }]);
     fs.rmSync(file); await act({ action: 'go', url: `${site}/` }); await sleep(600);
 });
+await test('the bird greets once after an update', async () => {
+    const file = `${data}/potoo-browser-neu/keepsakes.json`, says = () => shell(`$('says').textContent`), landed = /Update ist gelandet|update has landed/;
+    const startPage = async () => { key('ctrl+t'); await sleep(500); await until('start page', says, 4000); await sleep(1500); return landed.test(await says()); };
+    const leave = async () => { await act({ action: 'go', url: `${site}/` }); await sleep(600); };
+    // The welcome of the very first start goes first: here it was long ago
+    const welcomed = `${data}/potoo-browser-neu/welcomed`, before = fs.existsSync(welcomed); fs.writeFileSync(welcomed, '');
+    fs.writeFileSync(file, JSON.stringify({ boss: true, flight: 7, snack: 3, version: '0.0.1' }));
+    equal(await startPage(), true); picture('96-gelandet');
+    const kept = JSON.parse(fs.readFileSync(file, 'utf8')); equal([kept.boss, kept.flight, kept.snack, /^\d+\.\d+\.\d+$/.test(kept.version) && kept.version !== '0.0.1', 'updated' in kept], [true, 7, 3, true, false]);
+    await leave(); equal(await startPage(), false); await leave();
+    fs.rmSync(file); if (!before) fs.rmSync(welcomed);
+});
 await test('a search flies off, the page loads meanwhile and appears', async () => {
     key('ctrl+t'); await sleep(600); type(`potoo-test.example:${sitePort}/eins`); await sleep(400); key('Return'); await sleep(250);
     equal(await shell(`!!document.querySelector('.flyer') + ' ' + flight.running`), 'true true'); picture('40-flug');

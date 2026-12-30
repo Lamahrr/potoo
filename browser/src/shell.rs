@@ -1428,6 +1428,7 @@ fn act(message: &Value) -> Option<()> {
             if let Err(error) = std::fs::write(state::data_dir().join(WELCOMED), "") {
                 eprintln!("potoo: cannot note that the welcome was shown: {error}");
             }
+            state::keep("version", &json!(null));   // Everything is new, no update
         }
         "importAll" => run(&format!("shell.welcomeImported({})", json!(bookmarks::import_all()))),
         "checkDefault" => in_background(|| format!("shell.isDefault({})", is_default())),
