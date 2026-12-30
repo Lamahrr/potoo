@@ -1,0 +1,48 @@
+# Builds Potoo and its Flatpak with the CEF from potoo-engine and runs all tests. By hand for now: Actions > Build.
+name: Build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tools/github/prepare.sh
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with: &cache
+          path: |
+            ~/.cargo/registry
+            target/release
+          key: cargo-${{ hashFiles('Cargo.lock') }}
+      - name: Build Potoo
+        run: tools/build.sh
+      - name: Rust tests
+        run: CEF_PATH=$(cat .cef-path) cargo test -q --release --workspace
+      - if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: *cache
+      - name: Build the Flatpak
+        run: dbus-run-session tools/flatpak.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: potoo.flatpak, path: target/flatpak/potoo.flatpak, retention-days: 14, compression-level: 0, if-no-files-found: error }
+      - name: Test the program
+        id: program
+        continue-on-error: true
+        run: tools/github/test.sh
+      - name: Test the Flatpak
+        run: dbus-run-session tools/flatpak-test.sh
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: logs, path: "target/log\ntarget/shots\ntarget/*.log", retention-days: 7, if-no-files-found: ignore }
+      - name: Did the program pass?
+        if: ${{ steps.program.outcome != 'success' }}
+        run: exit 1
