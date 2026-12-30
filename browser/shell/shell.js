@@ -207,6 +207,7 @@ const shell = globalThis.shell = {
         $('makeDefault').disabled = yes;
         $('makeDefault').textContent = yes ? T('Ist Standard', 'Is the default') : T('Als Standard festlegen', 'Make default');
     },
+    updateChanged() { if (view === 'settings') send('settings'); },
     // Something that was started on the settings page has ended.
     told(what, good) {
         const words = {
@@ -970,7 +971,7 @@ const KEYS = EN ? [['Ctrl+T', 'New tab'], ['Ctrl+Shift+N', 'Private tab'], ['Ctr
     ['Strg+Umschalt+T', 'Geschlossenen Tab wieder öffnen'], ['Strg+Tab', 'Nächster Tab'], ['Strg+1 bis 9', 'Zu diesem Tab'], ['Strg+F', 'Auf der Seite suchen'],
     ['Strg+Umschalt+L', 'Anmeldedaten noch einmal anbieten'], ['Alt+X', 'Etwas auf der Seite ausblenden'], ['Alt+P', 'Video im Mini-Fenster'], ['Strg+D', 'Lesezeichen setzen'], ['Strg+Umschalt+O', 'Lesezeichen zeigen'], ['Strg+H', 'Verlauf'], ['Strg+P', 'Drucken'],
     ['Strg+Plus / Minus / 0', 'Größer, kleiner, normal'], ['Strg+Umschalt+R', 'Neu laden ohne Zwischenspeicher'], ['F11', 'Vollbild'], ['F12', 'Entwicklerwerkzeuge'], ['Strg+Komma', 'Einstellungen']];
-function renderSettings({ values, engines, sites, hidden, search, update, blocked, lists, chromium, version }) {
+function renderSettings({ values, engines, sites, hidden, search, update, flatpak, blocked, lists, chromium, version }) {
     const top = $('pages').scrollTop, focused = [...$('pages').querySelectorAll('button, select')].indexOf(document.activeElement);
     const age = EN ? (lists === null ? 'never loaded' : lists < 3600 ? 'just updated' : lists < 86400 ? `updated ${Math.round(lists / 3600)} h ago`
         : `updated ${Math.round(lists / 86400)} ${Math.round(lists / 86400) === 1 ? 'day' : 'days'} ago`)
@@ -1004,10 +1005,12 @@ function renderSettings({ values, engines, sites, hidden, search, update, blocke
         action(T('Cookies und Websitedaten', 'Cookies and site data'), T('Meldet dich auf allen Websites ab. Ein Rest verschwindet erst beim Beenden', 'Signs you out of every website. A little of it only goes when Potoo ends'), T('Löschen', 'Delete'), () => { send('clearSites'); $('note').textContent = T('Gelöscht. Offene Seiten merken es beim nächsten Laden.', 'Deleted. Open pages notice when they next load.'); }, T('Wirklich überall abmelden?', 'Really sign out everywhere?')),
         action(T('Verlauf', 'History'), T('Alle besuchten Seiten', 'All visited pages'), T('Löschen', 'Delete'), () => { send('clearHistory'); $('note').textContent = T('Verlauf gelöscht.', 'History deleted.'); }, T('Wirklich löschen?', 'Really delete?')),
         make('h2', T('Über Potoo', 'About Potoo')), about(),
-        ...(update === 'flatpak' ? [
-            setting(`Potoo ${version}, Chromium ${chromium}`, T('Updates kommen über Flatpak, zusammen mit deinen anderen Programmen', 'Updates arrive through Flatpak, along with your other apps')),
-        ] : update === 'ready' ? [
-            action(T('Update bereit', 'Update ready'), T('Chromium ist neu gebaut und getestet. Es kommt beim nächsten Start von Potoo', 'Chromium is built and tested. It arrives with the next start of Potoo'), T('Jetzt neu starten', 'Restart now'), () => send('restart'), T('Potoo neu starten?', 'Restart Potoo?')),
+        ...(update === 'ready' ? [
+            action(T('Update bereit', 'Update ready'), flatpak ? T('Die neue Version ist installiert. Sie kommt beim nächsten Start von Potoo', 'The new version is installed. It arrives with the next start of Potoo')
+                : T('Chromium ist neu gebaut und getestet. Es kommt beim nächsten Start von Potoo', 'Chromium is built and tested. It arrives with the next start of Potoo'), T('Jetzt neu starten', 'Restart now'), () => send('restart'), T('Potoo neu starten?', 'Restart Potoo?')),
+        ] : flatpak ? [
+            setting(`Potoo ${version}, Chromium ${chromium}`, update ? T('Es gibt eine neue Version. Installiere sie in der Softwareverwaltung deines Systems', 'There is a new version. Install it with the software manager of your system')
+                : T('Updates kommen von allein. Du merkst es am Punkt neben den Einstellungen', 'Updates arrive by themselves. A dot next to the settings tells you')),
         ] : update ? [
             action(T('Chromium-Update verfügbar', 'Chromium update available'), T(`Installiert ist ${chromium}. Potoo baut Chromium selbst, mit H.264 für Twitch und Co. Das dauert einige Stunden, Potoo kann dabei offen bleiben. Die neue Version kommt beim nächsten Start`, `${chromium} is installed. Potoo builds Chromium itself, with H.264 for Twitch and co. That takes a few hours, and Potoo can stay open meanwhile. The new version arrives with the next start`), T('Jetzt bauen', 'Build now'), () => send('update')),
             action(T('Über Nacht bauen', 'Build overnight'), T('Wie oben, danach geht der Computer in den Standby', 'Like above, then the computer goes to sleep'), T('Bauen, dann Standby', 'Build, then sleep'), () => send('update', { standby: true }), T('Wirklich mit Standby?', 'Really with sleep?')),

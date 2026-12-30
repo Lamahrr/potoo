@@ -4,6 +4,7 @@ mod app;
 mod bookmarks;
 mod downloads;
 mod extensions;
+mod flatpak;
 mod history;
 mod keyring;
 mod logins;

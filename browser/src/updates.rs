@@ -1,6 +1,6 @@
 //! Tells whether a newer Chromium is ready for Potoo, and starts tools/update.sh to build it.
 
-use crate::state;
+use crate::{flatpak, state};
 use std::{fs, path::PathBuf, process::Command, sync::Mutex, time::Duration};
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -17,7 +17,7 @@ pub fn chromium() -> String {
     [4, 5, 6, 7].map(|entry| unsafe { cef_version_info(entry) }.to_string()).join(".")
 }
 
-/// In a Flatpak, updates come from there, together with the other programs.
+/// In a Flatpak, updates come from there (flatpak.rs).
 pub fn in_flatpak() -> bool {
     state::in_flatpak()
 }
@@ -29,11 +29,17 @@ fn project() -> Option<PathBuf> {
 
 /// Whether a built and tested update waits for the next start.
 pub fn ready() -> bool {
+    if in_flatpak() {
+        return flatpak::update() == flatpak::Update::Ready;
+    }
     project().is_some_and(|project| project.join("dist-next/.fertig").exists())
 }
 
 /// Starts Potoo again once this one has ended, taking the update. False if that is not possible.
 pub fn restart() -> bool {
+    if in_flatpak() {
+        return flatpak::restart();
+    }
     let Some(script) = project().map(|project| project.join("tools/start.sh")).filter(|script| script.is_file()) else { return false };
     // The same switches as now, but no addresses.
     let switches = std::env::args().skip(1).filter(|arg| arg.starts_with("--"));
@@ -43,7 +49,7 @@ pub fn restart() -> bool {
 /// Whether the last check found something newer.
 pub fn available() -> bool {
     if in_flatpak() {
-        return false;
+        return flatpak::update() == flatpak::Update::ByHand;
     }
     LATEST.lock().unwrap().as_ref().is_some_and(|latest| !latest.trim().is_empty())
 }

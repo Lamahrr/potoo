@@ -1,6 +1,6 @@
 //! Application setup, windows and the shields entries in the context menu.
 
-use crate::{downloads, network, pages, permissions, renderer, settings, shell, state, updates};
+use crate::{downloads, flatpak, network, pages, permissions, renderer, settings, shell, state, updates};
 use cef::*;
 use std::sync::{
     Mutex,
@@ -98,7 +98,9 @@ wrap_browser_process_handler! {
             }
 
             let url = std::env::args().skip(1).find(|arg| !arg.starts_with('-'));
-            std::thread::spawn(|| updates::check(false));
+            std::thread::spawn(|| {
+                if updates::in_flatpak() { flatpak::watch() } else { updates::check(false); }
+            });
             shell::open(url);
         }
 

@@ -1252,7 +1252,7 @@ pub fn render() {
                 })
             })
             .collect();
-        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": !updates::in_flatpak() && (updates::available() || updates::ready()), "antics": settings::on("antics"), "pinned": extensions::pinned(), "closed": shell.closed.iter().rev().take(6).map(|(url, title)| json!({ "title": title, "site": state::site_of(url) })).collect::<Vec<_>>() })
+        json!({ "tabs": tabs, "active": shell.active, "downloads": downloads::describe(), "update": updates::available() || updates::ready(), "antics": settings::on("antics"), "pinned": extensions::pinned(), "closed": shell.closed.iter().rev().take(6).map(|(url, title)| json!({ "title": title, "site": state::site_of(url) })).collect::<Vec<_>>() })
     }) else {
         return;
     };
@@ -1690,9 +1690,15 @@ fn in_background(work: impl FnOnce() -> String + Send + 'static) {
     std::thread::spawn(move || post_task(ThreadId::UI, Some(&mut RunCode::new(work()))));
 }
 
+/// An update has arrived, or cannot. Comes from a background thread.
+pub fn update_changed() {
+    post_task(ThreadId::UI, Some(&mut RunCode::new("shell.updateChanged()".to_owned())));
+}
+
 fn send_settings() {
     let mut data = settings::describe();
-    data["update"] = if updates::in_flatpak() { json!("flatpak") } else if updates::ready() { json!("ready") } else { json!(updates::available()) };
+    data["flatpak"] = json!(updates::in_flatpak());
+    data["update"] = if updates::ready() { json!("ready") } else { json!(updates::available()) };
     data["blocked"] = json!(state::BLOCKED.load(std::sync::atomic::Ordering::Relaxed));
     data["lists"] = json!(state::store().age().map(|age| age.as_secs()));
     data["chromium"] = json!(updates::chromium());

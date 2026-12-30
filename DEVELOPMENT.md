@@ -44,6 +44,10 @@ The Flatpak is kept with the run for 14 days. There is no graphics card, so cras
 
 ## How it works
 
+- In a Flatpak, Potoo asks the Flatpak portal for updates and has them installed while it runs (`flatpak.rs`). `tools/flatpak-repo.sh` makes the
+  signed repository they come from. Updates that want new permissions are refused by the portal, so a new `finish-args` line needs the user.
+- To try updates, start everything with `env -i` **before** `dbus-run-session` (own HOME, DISPLAY and XDG_RUNTIME_DIR). Otherwise the services of
+  the test bus open their dialogs on the real screen, write into the real permissions and unmount `/run/user/…/doc` when they end.
 - Normal tabs are real Chrome tabs in one Chrome view (patch, `--cef-views-tabbed`), so extensions see them. Private tabs are Alloy views.
 - Chromium's own keyboard commands are off. Potoo handles the keys and decides what has the focus.
 - Sleeping tabs use Chrome's own discarding: the page goes, the tab stays.
