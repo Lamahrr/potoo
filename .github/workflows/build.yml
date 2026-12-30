@@ -13,6 +13,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      LANG: de_DE.UTF-8   # like the computer the tests were written on; the English parts set their own
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: tools/github/prepare.sh
@@ -39,10 +41,12 @@ jobs:
         continue-on-error: true
         run: tools/github/test.sh
       - name: Test the Flatpak
+        id: flatpak
+        continue-on-error: true
         run: dbus-run-session tools/flatpak-test.sh
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: logs, path: "target/log\ntarget/shots\ntarget/*.log", retention-days: 7, if-no-files-found: ignore }
-      - name: Did the program pass?
-        if: ${{ steps.program.outcome != 'success' }}
+      - name: Did both pass?
+        if: ${{ steps.program.outcome != 'success' || steps.flatpak.outcome != 'success' }}
         run: exit 1
