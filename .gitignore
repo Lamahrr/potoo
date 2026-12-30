@@ -8,3 +8,4 @@ versions/
 dist-h264/
 dist-*/
 privat/
+__pycache__/
