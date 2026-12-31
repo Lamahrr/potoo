@@ -90,5 +90,5 @@ jobs:
         with: { name: potoo.flatpak, path: target/ready }
       - env:
           GH_TOKEN: ${{ github.token }}
-          TRY: ${{ inputs.release && '' || '--probe' }}
+          TRY: ${{ !inputs.release && '--probe' || '' }}   # not the other way round: '' counts as false
         run: tools/github/release.sh $TRY
