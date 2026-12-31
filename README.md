@@ -1,35 +1,70 @@
+<div align="center">
+
+<img src="tools/potoo-ganz.svg" width="112" alt="">
+
 # Potoo
 
-*Blends in. Blocks ads.*
+### The browser that eats ads.
 
-A Chromium browser for Linux with a built-in ad blocker and a night bird that eats the ads. Tabs on the left, no fixed address bar, English and German.
+Potoo is a Chromium browser for Linux with a built-in ad blocker.<br>And a night bird that gobbles up whatever the blocker catches.
 
-![A site without ads, the sidebar counts what was blocked](flatpak/screenshots/schild-en.png)
+<a href="https://lamahrr.github.io/potoo-updates/potoo.flatpakref"><img src=".github/readme/install-en.svg" height="52" alt="Install for Linux"></a>
 
-- **Ad blocking:** Brave's `adblock-rust` with 33 filter lists, plus uBlock Origin's scriptlets
-- **Search box** that floats above the page and suggests open tabs, bookmarks and history. What you type stays on your computer until you press Enter
-- **Chrome extensions** from the Web Store, with their popups and side panels
-- **Tabs that sleep** when you don't look at them and give their memory back
-- **Passwords** stored encrypted on your computer, importable from Brave and Chrome
-- No account, no crypto, no telemetry
+Free · No account · No crypto · No telemetry
 
-## Build
+[Website](https://lamahrr.github.io/potoo/) · [What’s new](https://github.com/Lamahrr/potoo/releases) · [Deutsch](README.de.md)
 
-Potoo is written in Rust on top of [CEF](https://bitbucket.org/chromiumembedded/cef). With Rust and a C++ toolchain installed:
+<img src=".github/readme/start-en.webp" width="860" alt="Potoo’s start page at night: the bird sits on the search box, on top of a lighthouse">
+
+</div>
+
+## The same page, with and without Potoo
+
+No extension to install, nothing to set up. Banners, pop-ups and trackers are gone from the first page on, and YouTube ads are on the menu too. Something still in your way? Right click, “Hide something”, and it stays gone.
+
+<div align="center"><img src=".github/readme/ads-en.webp" width="860" alt="A news site full of banners. Then the blocker is switched on and only the article is left"></div>
+
+## What you get
+
+- **Your Chrome extensions.** They come straight from the Chrome Web Store, side panels included.
+- **Room for the page.** Tabs sit on the left and fold away. The address bar shows up when you press Ctrl+L.
+- **Private typing.** Suggestions come from your own tabs, bookmarks and history. Nothing goes online until you press Enter.
+- **Tabs that nap.** The ones you don’t look at fall asleep and give their memory back.
+- **Your passwords.** Stored encrypted on your computer. Potoo can take them over from Brave and Chrome.
+- **Cleaner search results.** Block sites you never want to see again on Google and DuckDuckGo.
+
+## Meet the bird
+
+<img src=".github/readme/hunt.webp" width="400" align="right" alt="Banners fly up to the bird in the corner, and it snaps them out of the air">
+
+A potoo is a real bird. By day it pretends to be a branch, at night it catches insects with its huge mouth. This one catches ads.
+
+It watches your mouse, lives by your clock and has opinions about cats and pizza. It can also move house: woods, city, mountains, radio masts, village, lighthouse, desert or farm, or somewhere new every day.
+
+Prefer it calm? Turn off “Antics” in the settings.
+
+<br clear="both">
+
+<div align="center"><img src=".github/readme/homes.webp" width="860" alt="The bird’s eight homes: woods, city, mountains, radio masts, village, lighthouse, desert and farm"></div>
+
+## Install
+
+Click the button at the top and open the file with your software centre (Discover, GNOME Software). Or in a terminal:
 
 ```sh
-tools/build.sh          # downloads CEF on the first run, puts the program into dist/
-dist/potoo-browser
+flatpak install --user https://lamahrr.github.io/potoo-updates/potoo.flatpakref
 ```
 
-The ready-made CEF plays no H.264 and lacks Potoo's patches (`tools/cef-patches`), which extensions need to see the tabs. `tools/cef-bauen.sh` builds one with both; that takes hours and a lot of disk space. `tools/flatpak.sh` makes a Flatpak.
+You need [Flatpak](https://flatpak.org/setup/) and a 64-bit Intel or AMD computer. New versions arrive by themselves.
 
-Structure, commands and pitfalls are in [DEVELOPMENT.md](DEVELOPMENT.md).
+## Good to know
 
-## Deutsch
+Potoo is for Linux only and does not sync between devices. Netflix does not work, because it needs a copy protection that Potoo does not have.
 
-Potoo ist ein Chromium-Browser für Linux mit eingebautem Werbeblocker und einem Nachtvogel (Tagschläfer), der die Werbung frisst. Die Oberfläche richtet sich nach der Sprache deines Systems. Aufbau, Tests und Befehle stehen auf Englisch in [DEVELOPMENT.md](DEVELOPMENT.md).
+Something broken? [Tell me about it](https://github.com/Lamahrr/potoo/issues). Do you like the bird? [Buy it a snack](https://buymeacoffee.com/lamahr).
 
-## Licence
+## For nerds
 
-GPL-3.0-or-later, see [LICENSE](LICENSE). A project by Lamahr.
+Rust on top of [CEF](https://bitbucket.org/chromiumembedded/cef), with Brave’s `adblock-rust`, 33 filter lists and uBlock Origin’s scriptlets. How to build it, how it works and where the traps are: [DEVELOPMENT.md](DEVELOPMENT.md).
+
+<sub>GPL-3.0-or-later, see <a href="LICENSE">LICENSE</a>. A project by Lamahr.</sub>

@@ -14,6 +14,17 @@ Chromium (CEF, Chrome style) + Rust + Brave's `adblock-rust` + uBlock Origin's s
 | `flatpak/` | The Flatpak, and in `flatpak/flathub/` the build from source |
 | `tools/video/`, `tools/messen/` | Recording clips, measuring memory and start |
 
+## Build
+
+With Rust and a C++ toolchain installed:
+
+```sh
+tools/build.sh          # downloads CEF on the first run, puts the program into dist/
+dist/potoo-browser
+```
+
+The ready-made CEF plays no H.264 and lacks Potoo's patches (`tools/cef-patches`), which extensions need to see the tabs. `tools/cef-bauen.sh` builds one with both; that takes hours and a lot of disk space. `tools/flatpak.sh` makes a Flatpak.
+
 ## Commands
 
 | Command | What it does |
