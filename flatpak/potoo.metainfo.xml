@@ -82,6 +82,14 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.4" date="2026-12-31">
+      <description>
+        <ul>
+          <li>The bird can move: woods, city, mountains, radio masts, village, lighthouse, desert or farm, or a new home every day</li>
+          <li>The colours for the interface are gone again. It stays neutral and dark, or light</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.3" date="2026-12-31">
       <description>
         <p>The first update that arrives by itself. The bird says hello</p>
