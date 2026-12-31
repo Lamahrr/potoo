@@ -18,16 +18,18 @@ const ENGINES: &[(&str, &str, &str)] = &[
     ("bing", "Bing", "https://www.bing.com/search?q="),
 ];
 
+/// "daily" is another one every day.
+const HOMES: &[&str] = &["woods", "city", "mountains", "masts", "village", "sea", "desert", "farm", "daily"];
+
 fn defaults() -> Value {
     json!({
         "search": ENGINES[0].0,
         "theme": "system",
-        // The colour of the interface: "none", or a hue (0 to 359) and how much of it (0 to 100), like "300 60"
-        "tint": "none",
-        "tintWhere": "all",
         "restore": true,
         // What the bird does besides sitting there
         "antics": true,
+        // Where the bird lives, drawn in homes.js
+        "home": HOMES[0],
         "askFolder": false,
         // A video goes on in the mini window when the user looks at another tab
         "autoMini": false,
@@ -53,11 +55,7 @@ fn allowed(name: &str, value: &Value) -> bool {
     match name {
         "search" => ENGINES.iter().any(|engine| value == engine.0),
         "theme" => ["system", "light", "dark"].iter().any(|theme| value == theme),
-        "tint" => value.as_str().is_some_and(|tint| {
-            tint == "none" || tint.split_once(' ').is_some_and(|(hue, amount)| hue.parse().is_ok_and(|hue: u16| hue < 360) && amount.parse().is_ok_and(|amount: u16| amount <= 100))
-        }),
-        // Everywhere, only on the bars, or everywhere but there
-        "tintWhere" => ["all", "bars", "rest"].iter().any(|place| value == place),
+        "home" => HOMES.iter().any(|home| value == home),
         _ => value.is_boolean() && !defaults()[name].is_null(),
     }
 }
@@ -83,10 +81,8 @@ pub fn set(name: &str, value: &Value) {
     }
 }
 
-/// The colour of the interface and where it goes, for `paint` in shell.js.
-pub fn tint() -> Value {
-    let values = VALUES.lock().unwrap();
-    json!([values["tint"], values["tintWhere"]])
+pub fn home() -> Value {
+    VALUES.lock().unwrap()["home"].clone()
 }
 
 /// Title and address of the chosen search engine.
@@ -126,17 +122,4 @@ pub fn apply(context: &RequestContext) {
         list.set_string(1, Some(&"en-US".into()));
         value.set_list(Some(&mut list))
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn colours() {
-        for (tint, good) in [("none", true), ("0 0", true), ("359 100", true), ("360 1", false), ("1 101", false), ("1", false), ("1 2 3", false), ("-1 5", false), ("", false), ("1 2;x", false)] {
-            assert_eq!(allowed("tint", &json!(tint)), good, "{tint}");
-        }
-        assert!(!allowed("tint", &json!(5)) && allowed("tintWhere", &json!("bars")) && !allowed("tintWhere", &json!("top")));
-    }
 }

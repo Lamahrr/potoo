@@ -129,7 +129,6 @@ const dark = (() => {
     const score = document.getElementById('score'), words = document.getElementById('darkWords');
     animal.querySelector('.body').append(part('<path d="M150 176l62-18 8 26-62 18z" fill="#2c2640"/><path d="M212 154l22-12 14 44-24 2z" fill="#4a4168"/><path class="glass" d="M236 142q16 18 13 44" fill="none" stroke="#fff3b8" stroke-width="8" stroke-linecap="round"/>', 'prop'));
     document.getElementById('watcher').append(animal);
-    room.querySelector('.woods').innerHTML = document.querySelector('#sky .woods').innerHTML;
     const pupil = animal.querySelector('.pupil');
     let caught = 0, shown = false, leave = null;
     const pick = list => list[Math.floor(Math.random() * list.length)];
