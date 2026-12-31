@@ -46,7 +46,7 @@ The Flatpak is kept with the run for 14 days. There is no graphics card, so cras
 raises the number (`tools/neue-version.py`), builds, runs all tests and only then commits, tags and puts `potoo.flatpak` into
 the release (`tools/github/release.sh`). The repository potoo-updates takes it from there, signs it and puts it online. After
 two failures it waits for a change on main. So `git pull` before you start working. For a version of your own:
-`tools/version.sh save`, push, then Actions > Build with "release" ticked.
+`tools/version.sh save` (with `halten` it is built and tested, but not sent out).
 
 ## How it works
 

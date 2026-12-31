@@ -1,7 +1,8 @@
 #!/bin/bash
 # Saves versions of Potoo and goes back to them.
 #   tools/version.sh                      list them
-#   tools/version.sh save 0.4 "Neonstadt" build, commit, tag, upload, keep the finished program
+#   tools/version.sh save 0.4 "Neonstadt" [halten]
+#                                         build, commit, tag, upload, keep the finished program; "halten": do not send it out yet
 #   tools/version.sh back 0.3             use that program again; the source code stays as it is
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -33,17 +34,16 @@ save)
     git commit -q -m "Potoo $version: $what"
     git tag -a "v$version" -m "$what"
     git push -q origin HEAD "v$version"
-    tar -czf "target/potoo-$version.tar.gz" -C "versions/v$version" .
-    gh release create "v$version" "target/potoo-$version.tar.gz" --title "Potoo $version" --notes "$what"
-    rm "target/potoo-$version.tar.gz"
-    echo "Gespeichert: v$version";;
+    # GitHub builds the Flatpak, tests it and adds it. potoo-updates sends it out, but never one that is held back.
+    held=(); [ "${4:-}" = halten ] && held=(--prerelease)
+    gh release create "v$version" --verify-tag "${held[@]}" --title "Potoo $version" --notes "$what"
+    gh workflow run build.yml -f release=true
+    echo "Gespeichert: v$version. GitHub baut und prüft das Paket jetzt.";;
 back)
     version=${2:?Welche Nummer? Zum Beispiel: tools/version.sh back 0.3}; [ "$version" = vorher ] || version=v${version#v}
     from=versions/$version
     if [ ! -d "$from" ]; then
-        git rev-parse -q --verify "refs/tags/$version" >/dev/null || { echo "$version gibt es nicht."; tools/version.sh list; exit 1; }
-        echo "Hole $version von GitHub …"
-        mkdir -p "$from.new"; gh release download "$version" --output - | tar -xz -C "$from.new"; mv "$from.new" "$from"
+        echo "$version liegt nicht auf diesem Computer. Da sind: $(ls versions | tr '\n' ' ')"; exit 1
     fi
     if [ "$(cat "$from/chromium")" != "$(chromium)" ]; then
         echo "$version braucht ein anderes Chromium ($(cat "$from/chromium") statt $(chromium)). Dafür muss der Quellcode neu gebaut werden."; exit 1
@@ -52,5 +52,5 @@ back)
     [ "$version" = vorher ] || keep vorher "$(chromium)"
     swap "$from"
     echo "Potoo ist jetzt $version. Bitte neu starten. Rückgängig: tools/version.sh back vorher";;
-*) sed -n '2,5s/^# \?//p' "$0"; exit 1;;
+*) sed -n '2,6s/^# \?//p' "$0"; exit 1;;
 esac
