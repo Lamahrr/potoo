@@ -300,6 +300,10 @@ pub fn browser_opened(browser: Option<&mut Browser>) {
     BROWSERS.lock().unwrap().extend(browser.cloned());
 }
 
+pub fn browsers() -> Vec<Browser> {
+    BROWSERS.lock().unwrap().clone()
+}
+
 /// Ends the program with the last browser.
 pub fn browser_closed(browser: Option<&mut Browser>) {
     let Some(id) = browser.map(|browser| browser.identifier()) else { return };

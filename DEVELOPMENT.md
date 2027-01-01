@@ -84,14 +84,23 @@ two failures it waits for a change on main. So `git pull` before you start worki
 - The Chrome view has to be the first one in the window, and its first tab (`ANCHOR`) always stays.
 - Downloads report progress only while their tab lives, so closed tabs stay hidden until they are done (`leaving`).
 - `document.visibilityState` says "visible" for new tabs even when their view is hidden.
+- No window of Chromium's own may ever be seen. `look_for_strays` finds tabs that sit in one by its address bar
+  (`IDC_FOCUS_LOCATION` is off in our window) and brings them back. `window_handle` does not help, it goes on naming our window.
+- `IDC_NEW_TAB` opens its tab in the normal window used last, which may be one of Chromium's own (`AskAgain`).
 - After the last private tab closes, the window misses colour changes: call `theme_changed`.
 
 **Websites**
 - Google hides where a hit leads (`/goto?url=…`). Only the shown address (`cite`) tells.
 - FedCM ("Sign in with Google" by the browser) crashes in Alloy tabs and is off.
 - uBlock's exceptions for CNAMEs apply to the bare host, hence `Shields::check_alias`.
+- The sandbox of the graphics process forbids `mremap` and ends the process for it. Chrome never notices, it has its own
+  allocator. CEF uses glibc's, which makes large blocks longer that way, so the graphics process gets none (`tame_malloc`).
+  It looked like a bug of the NVIDIA driver. Seen with a WebGL game on itch.io: crashed on every start, then 0 of 6.
+  Costs about 20 MB on a normal page and 190 MB in that game. Allowing `mremap` in CEF's sandbox would save them.
+  To find such a case: "seccomp-bpf failure in syscall" in the program's output.
 - WebGPU is off with an NVIDIA card (`app.rs`): `vkCreateGraphicsPipelines` crashes in driver 620.85.02, called from Dawn's
   `CreatePipelineAsync`. Chromium then turns off WebGL too. Seen with the game Eat the Earth, 3 of 3 starts; off, 0 of 3.
+  Not checked again since the `mremap` fix; the cause may be the same.
   Inside the Flatpak only `/proc/driver/nvidia/version` is visible, not `/sys/module/nvidia`.
 - Picture in picture needs a click in the page. The button passes one on through DevTools (`pages::open_mini`).
 

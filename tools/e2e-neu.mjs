@@ -1021,6 +1021,29 @@ await test('popup: opens and sees its tab, Esc closes it', async () => {
     await until('tab title', async () => await evaluate(url => url.endsWith('/popup.html'), `document.getElementById('tab')?.textContent`).catch(() => '') === 'Start'); picture('81-popup');
     x('key', 'Escape'); await until('popup closed', async () => !await shown(), 4000);
 });
+// Background scripts fall asleep, the side panel does not: it opens the windows.
+const windowsApi = code => panel(`(async () => { ${code} })()`);
+await act({ action: 'extensionButton', id: side }); await until('panel', open);
+// The titles of all windows that can be seen. Chromium's own ones end with "Chromium".
+const windows = () => execFileSync('sh', ['-c', 'xdotool search --onlyvisible --class potoo | while read w; do xdotool getwindowname $w; done']).toString().trim().split('\n');
+const sites = async () => (await state()).tabs.map(t => t.title).sort();
+const page2 = `${site}/zwei`;
+await test('no window of Chromium: a tab moved into one of its own comes back', async () => {
+    const before = await sites();
+    await windowsApi(`const [tab] = await chrome.tabs.query({ title: 'Start' }); await chrome.windows.create({ tabId: tab.id });`);
+    await sleep(1800);
+    equal(JSON.stringify(windows()), '["Potoo"]'); equal(JSON.stringify(await sites()), JSON.stringify(before));
+    // The next tab must not get lost: Chromium looks for the window used last.
+    await act({ action: 'go', url: page2, newTab: true }); await sleep(1500); equal((await state()).tabs.length, before.length + 1);
+});
+await test('no window of Chromium: new windows and popups of extensions become tabs', async () => {
+    for (const options of ['', ", type: 'popup', width: 400, height: 300"]) {
+        const before = (await state()).tabs.length;
+        await windowsApi(`await chrome.windows.create({ url: '${page2}'${options} });`);
+        await until('tab', async () => (await state()).tabs.length === before + 1, 4000); await sleep(1200);
+        equal(JSON.stringify(windows()), '["Potoo"]'); equal((await state()).tabs.length, before + 1);
+    }
+});
 }
 
 if (part.startsWith('suchfilter')) {

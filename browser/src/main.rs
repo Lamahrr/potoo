@@ -26,17 +26,26 @@ use cef::*;
 /// which gives each busy thread its own 64 MB area and keeps what was freed. Two areas and handing
 /// back large blocks right away: about a tenth less memory with ten tabs.
 /// Page processes are forked from ours and inherit it.
-fn tame_malloc() {
+///
+/// The graphics process gets no blocks of their own from the system: glibc makes those larger with
+/// `mremap`, and Chromium's sandbox ends the process for it. Games crashed that way, with a driver
+/// that seemed to be at fault.
+fn tame_malloc(graphics: bool) {
     unsafe extern "C" {
         fn mallopt(param: std::ffi::c_int, value: std::ffi::c_int) -> std::ffi::c_int;
     }
     const M_TRIM_THRESHOLD: std::ffi::c_int = -1;
     const M_MMAP_THRESHOLD: std::ffi::c_int = -3;
+    const M_MMAP_MAX: std::ffi::c_int = -4;
     const M_ARENA_MAX: std::ffi::c_int = -8;
     // SAFETY: plain settings of the C library, set before any other thread exists.
     unsafe {
         mallopt(M_ARENA_MAX, 2);
-        mallopt(M_MMAP_THRESHOLD, 128 * 1024);
+        if graphics {
+            mallopt(M_MMAP_MAX, 0);
+        } else {
+            mallopt(M_MMAP_THRESHOLD, 128 * 1024);
+        }
         mallopt(M_TRIM_THRESHOLD, 128 * 1024);
     }
 }
@@ -44,7 +53,9 @@ fn tame_malloc() {
 fn main() {
     // POTOO_GLIBC_MALLOC=1 keeps glibc's defaults, to compare (tools/messen)
     if std::env::var_os("POTOO_GLIBC_MALLOC").is_none() {
-        tame_malloc();
+        // Forked from the zygote without a sandbox, or started anew.
+        let graphics = std::env::args().any(|arg| arg == "--type=gpu-process" || arg == "--no-zygote-sandbox");
+        tame_malloc(graphics);
     }
     // SAFETY: nothing else runs yet that could read the environment. Chromium names its windows after this.
     unsafe { std::env::set_var("CHROME_DESKTOP", format!("{}.desktop", state::APP_ID)) };

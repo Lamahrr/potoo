@@ -63,9 +63,14 @@ enum Wanted {
     Wake(i32),
 }
 
-/// Chromium's command for a new tab.
+/// Chromium's command for a new tab. It does not see a row of tabs in our window, so it looks for the
+/// normal window last used: ours, unless Chromium has opened one of its own. See `AskAgain`.
 const IDC_NEW_TAB: i32 = 34014;
 const IDC_PRINT: i32 = 35003;
+/// Chromium offers this in every window but its normal ones, the ones with a row of tabs.
+const IDC_SHOW_AS_TAB: i32 = 34029;
+/// Needs Chromium's address bar, which the window of the normal tabs does not have.
+const IDC_FOCUS_LOCATION: i32 = 39001;
 /// Our patched CEF: puts the tab of that browser to sleep as Chrome does (tools/cef-patches).
 const POTOO_DISCARD_TAB: i32 = -20559;
 /// Set while Potoo itself runs a command of Chromium; see `ShellCommandHandler`.
@@ -299,6 +304,8 @@ wrap_window_delegate! {
         }
 
         fn on_window_activation_changed(&self, _window: Option<&mut Window>, active: i32) {
+            // Another window has come up. It must not be one of Chromium's own.
+            look_for_strays_soon();
             if active != 0 && active_tab().is_none() {
                 focus_shell();
             }
@@ -2197,6 +2204,7 @@ wrap_task! {
     impl Task {
         fn execute(&self) {
             doze();
+            look_for_strays();
             post_delayed_task(ThreadId::UI, Some(&mut Doze::new()), DOZE_CHECK);
         }
     }
@@ -2279,6 +2287,18 @@ wrap_task! {
     }
 }
 
+// A tab asked for has not arrived in our window.
+wrap_task! {
+    struct AskAgain;
+
+    impl Task {
+        fn execute(&self) {
+            with(|shell| shell.asked = shell.asked.saturating_sub(1));
+            ask_for_chrome_tabs();
+        }
+    }
+}
+
 wrap_task! {
     struct RemoveView {
         root: Panel,
@@ -2331,6 +2351,7 @@ wrap_life_span_handler! {
             }
             app::browser_opened(browser);
             if let Some(browser) = chrome_tab {
+                look_for_strays_soon();
                 chrome_tab_created(browser);
             }
         }
@@ -2530,6 +2551,7 @@ wrap_focus_handler! {
         // Only the tab Chromium shows can get the keyboard. If that is another normal tab than ours,
         // an extension or Chromium has chosen it: Potoo shows it too.
         fn on_got_focus(&self, browser: Option<&mut Browser>) {
+            look_for_strays_soon();
             let Some(id) = tab_of(browser.as_deref()) else { return };
             let other = with(|shell| {
                 shell.active != Some(id)
@@ -2672,6 +2694,15 @@ wrap_life_span_handler! {
             // Chromium loads the sign-in page of an extension before it puts it into a window. All
             // other windows of Chromium's own start empty.
             let loaded = browser.main_frame().map(|frame| text(&frame.url())).unwrap_or_default();
+            if std::env::var_os("POTOO_DEBUG").is_some() {
+                eprintln!("potoo: Browser {} in einem fremden Fenster, Adresse {loaded:?}", browser.identifier());
+            }
+            if OWN_COMMAND.load(std::sync::atomic::Ordering::Relaxed) {
+                // The tab we have just asked for, in the wrong window.
+                CloseForeign::new(browser).execute();
+                post_delayed_task(ThreadId::UI, Some(&mut AskAgain::new()), 200);
+                return;
+            }
             let asked = {
                 let mut popups = SIGN_IN_POPUPS.lock().unwrap();
                 let asked = *popups > 0;
@@ -2680,6 +2711,7 @@ wrap_life_span_handler! {
             };
             if asked || loaded.starts_with("https://") || loaded.starts_with("http://") {
                 SIGN_IN.lock().unwrap().push(browser.identifier());
+                look_for_strays_soon();
                 return;
             }
             post_task(ThreadId::UI, Some(&mut CloseForeign::new(browser)));
@@ -2734,6 +2766,51 @@ wrap_task! {
             if let Some(host) = browser.host() {
                 host.close_browser(1);
             }
+        }
+    }
+}
+
+/// Nobody should ever see Chromium's own window with its row of tabs. Whatever opens one, such as an
+/// extension that moves a tab into a window of its own: the page comes back as a tab of ours.
+fn look_for_strays() {
+    // Not by way of the window: CEF goes on naming ours for a tab that has been moved elsewhere.
+    let can = |browser: &Browser, command| browser.host().is_some_and(|host| host.can_execute_chrome_command(command) != 0);
+    let strays = with(|shell| {
+        let strayed = |tab: &&mut Tab| !tab.private && tab.browser.as_ref().is_some_and(|browser| can(browser, IDC_FOCUS_LOCATION));
+        // Without its browser, the tab stays when that one closes.
+        shell.tabs.iter_mut().filter(strayed).filter_map(|tab| Some((tab.id, tab.browser.take()?))).collect::<Vec<_>>()
+    });
+    for (id, browser) in strays.unwrap_or_default() {
+        if std::env::var_os("POTOO_DEBUG").is_some() {
+            eprintln!("potoo: Tab {id} stand in einem fremden Fenster, kommt zurück");
+        }
+        CloseForeign::new(browser).execute();
+        want_chrome_tab(Wanted::Wake(id));
+    }
+    // A sign-in window is a small one without tabs.
+    let signing_in = SIGN_IN.lock().unwrap().clone();
+    for browser in app::browsers().into_iter().filter(|browser| signing_in.contains(&browser.identifier())) {
+        if can(&browser, IDC_FOCUS_LOCATION) && !can(&browser, IDC_SHOW_AS_TAB) {
+            let url = browser.main_frame().map(|frame| text(&frame.url())).unwrap_or_default();
+            CloseForeign::new(browser).execute();
+            new_tab(&url);
+        }
+    }
+}
+
+/// Once now and once when Chromium has finished with its window.
+fn look_for_strays_soon() {
+    for wait in [0, 250, 1000] {
+        post_delayed_task(ThreadId::UI, Some(&mut LookForStrays::new()), wait);
+    }
+}
+
+wrap_task! {
+    struct LookForStrays;
+
+    impl Task {
+        fn execute(&self) {
+            look_for_strays();
         }
     }
 }
