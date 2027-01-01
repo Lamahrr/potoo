@@ -1518,7 +1518,7 @@ dependencies = [
 
 [[package]]
 name = "potoo-browser"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "addr",
  "aes",
@@ -1536,7 +1536,7 @@ dependencies = [
 
 [[package]]
 name = "potoo-shields"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "adblock",
  "base64 0.22.1",
